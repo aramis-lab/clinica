@@ -2,7 +2,7 @@ name: clinica
 channels:
   - conda-forge
 dependencies:
-  - python=3.11
+  - python=3.12
   - dcm2niix
   - petpvc
 

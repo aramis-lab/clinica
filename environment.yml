@@ -3,7 +3,7 @@ channels:
   - conda-forge
   - mrtrix3
 dependencies:
-  - python=3.11
+  - python=3.12
   - dcm2niix
   - petpvc
   - convert3d

@@ -296,12 +296,10 @@ def _is_bbox_within_array(array: np.ndarray, bbox: Bbox3D) -> bool:
 
 
 def _crop_array(array: np.ndarray, bbox: Bbox3D) -> np.ndarray:
-    # TODO: When Python 3.10 is dropped, replace with 'return array[*bbox.get_slices()]'
     from clinica.utils.exceptions import ClinicaImageDimensionError
 
     if _is_bbox_within_array(array, bbox):
-        x, y, z = bbox.get_slices()
-        return array[x, y, z]
+        return array[*bbox.get_slices()]
     raise ClinicaImageDimensionError(
         f"Cannot use the bounding box {bbox} to crop the provided array of shape {array.shape}."
     )
