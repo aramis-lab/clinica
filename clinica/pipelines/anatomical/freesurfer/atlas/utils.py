@@ -59,7 +59,7 @@ def compute_atlas(
             )
             freesurfer_cross = subject_dir / subject_id
             try:
-                (substitute_dir / subjid).symlink_to(freesurfer_cross)
+                (substitute_dir / subject_id).symlink_to(freesurfer_cross)
             except FileExistsError as e:
                 if e.errno != errno.EEXIST:  # EEXIST: folder already exists
                     raise e
@@ -118,7 +118,7 @@ def write_tsv_files(subject_dir: Path, image_id: str, atlas: str) -> str:
     else:
         folder = image_id
     if (subject_dir / folder / "mri" / "aparc+aseg.mgz").is_file():
-        generate_regional_measures(subject_dir, folder, [atlas])
+        generate_regional_measures(str(subject_dir), folder, [atlas])
     else:
         cprint(
             msg=(
