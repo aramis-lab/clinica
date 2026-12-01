@@ -10,9 +10,9 @@ import pandas as pd
 
 from clinica.pipelines.utils import FreeSurferAnnotation
 from clinica.utils.filemanip import copy_file, move_file
-from clinica.utils.image import HemiSphere
+from clinica.utils.image import HemiSphere, get_new_image_like
 from clinica.utils.pet import SUVRReferenceRegion, Tracer
-from clinica.utils.stream import cprint
+from clinica.utils.stream import cprint, log_and_raise
 from clinica.utils.third_party_execution import run_command_as_subprocess
 
 __all__ = [
@@ -42,14 +42,16 @@ def _get_longitudinal_folder_name(input_folder: Path) -> str:
         f.name for f in input_folder.iterdir() if f.name.startswith("long-")
     ]
     if len(longitudinal_folders) > 1:
-        raise ClinicaCAPSError(
+        log_and_raise(
             f"[Error] Folder {input_folder} contains {len(longitudinal_folders)} "
-            "folders labeled long-*. Only 1 can exist"
+            "folders labeled long-*. Only 1 can exist",
+            ClinicaCAPSError,
         )
     if len(longitudinal_folders) == 0:
-        raise ClinicaCAPSError(
-            f"[Error] Folder {input_folder} does not contains a folder labeled long-*. "
-            "Have you run t1-freesurfer-longitudinal?"
+        log_and_raise(
+            f"[Error] Folder {input_folder} does not contain a folder labeled long-*. "
+            "Have you run t1-freesurfer-longitudinal?",
+            ClinicaCAPSError,
         )
     return longitudinal_folders[0]
 
@@ -184,9 +186,9 @@ def remove_nan_from_image(image_path: Path) -> Path:
     """
     from clinica.utils.filemanip import get_filename_no_ext
 
-    image = nib.load(image_path)
-    data = np.nan_to_num(image.get_fdata(dtype="float32"))
-    output_image = nib.Nifti1Image(data, image.affine, header=image.header)
+    output_image = get_new_image_like(
+        image_path, np.nan_to_num(nib.load(image_path).get_fdata(dtype="float32"))
+    )
     output_image_path = Path.cwd() / f"no_nan_{get_filename_no_ext(image_path)}.nii.gz"
     nib.save(output_image, output_image_path)
     return output_image_path
@@ -230,7 +232,7 @@ def _check_mapping_integrity(
 def _apply_mapping(
     gtm_segmentation_labels: np.ndarray, source: np.ndarray, dest: np.ndarray
 ) -> np.ndarray:
-    # todo : in test verify the dtype should be integers16
+    # todo : verify the dtype should be integers16
     new_labels_volume = np.zeros(
         gtm_segmentation_labels.shape, dtype=gtm_segmentation_labels.dtype
     )
@@ -453,20 +455,16 @@ def normalize_suvr(pet_path: Path, mask: Path) -> Path:
         If the provided eroded mask contains only zero values.
     """
     # Load PET data (they must be in gtmsegspace, or same space as label file)
-    pet_image_nifti = nib.load(pet_path)
-    pet_data = pet_image_nifti.get_fdata(dtype="float32")
+    pet_data = nib.load(pet_path).get_fdata(dtype="float32")
 
     # Mask unwanted values to determine mean uptake value
     mean_pons_pet_activity = _get_mean_pet_activity_within_mask(mask, pet_data)
 
     # Then normalize PET data by this mean activity
-    suvr_image_nifti = nib.Nifti1Image(
-        pet_data / mean_pons_pet_activity,
-        pet_image_nifti.affine,
-        header=pet_image_nifti.header,
-    )
     suvr_filename = Path.cwd() / f"suvr_{pet_path.name}"
-    nib.save(suvr_image_nifti, suvr_filename)
+    nib.save(
+        get_new_image_like(pet_path, pet_data / mean_pons_pet_activity), suvr_filename
+    )
     return suvr_filename
 
 

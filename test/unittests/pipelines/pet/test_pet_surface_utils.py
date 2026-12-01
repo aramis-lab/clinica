@@ -4,6 +4,8 @@ from unittest import mock
 
 import pytest
 
+from clinica.utils.exceptions import ClinicaCAPSError
+
 
 def _padding_to_3(number: int) -> str:
     number_string = str(number)
@@ -70,3 +72,119 @@ def test_merge_nifti_volumes(tmp_path):
     )
     merged_image = nib.load(merged_file_path)
     assert merged_image.shape == (3, 3, 3, 2)
+
+
+def test_get_longitudinal_folder_name_found(tmp_path):
+    from clinica.pipelines.pet.surface.utils import _get_longitudinal_folder_name
+
+    (tmp_path / "long-foo").mkdir()
+
+    assert _get_longitudinal_folder_name(tmp_path) == "long-foo"
+
+
+def test_get_longitudinal_folder_name_not_found(tmp_path):
+    from clinica.pipelines.pet.surface.utils import _get_longitudinal_folder_name
+
+    with pytest.raises(ClinicaCAPSError, match=f"does not contain a folder"):
+        _get_longitudinal_folder_name(tmp_path)
+
+
+def test_get_longitudinal_folder_name_too_many(tmp_path):
+    from clinica.pipelines.pet.surface.utils import _get_longitudinal_folder_name
+
+    (tmp_path / "long-foo").mkdir()
+    (tmp_path / "long-bar").mkdir()
+
+    with pytest.raises(ClinicaCAPSError, match=f"2 folders"):
+        _get_longitudinal_folder_name(tmp_path)
+
+
+def test_get_output_dir(tmp_path, mocker):
+    from clinica.pipelines.pet.surface.utils import get_output_dir
+
+    assert (
+        get_output_dir(False, tmp_path, "sub-foo", "ses-bar")
+        == tmp_path / "subjects" / "sub-foo" / "ses-bar" / "pet" / "surface"
+    )
+    mocker.patch(
+        "clinica.pipelines.pet.surface.utils._get_longitudinal_folder_name",
+        return_value="long-foobar",
+    )
+    assert (
+        get_output_dir(True, tmp_path, "sub-foo", "ses-bar")
+        == tmp_path
+        / "subjects"
+        / "sub-foo"
+        / "ses-bar"
+        / "pet"
+        / "long-foobar"
+        / "surface_longitudinal"
+    )
+
+
+def test_get_new_subjects_dir(tmp_path, mocker):
+    from clinica.pipelines.pet.surface.utils import _get_new_subjects_dir
+
+    assert _get_new_subjects_dir(False, tmp_path, "sub-foo", "ses-bar") == (
+        tmp_path
+        / "subjects"
+        / "sub-foo"
+        / "ses-bar"
+        / "t1"
+        / "freesurfer_cross_sectional",
+        "sub-foo_ses-bar",
+    )
+    mocker.patch(
+        "clinica.pipelines.pet.surface.utils._get_longitudinal_folder_name",
+        return_value="long-foobar",
+    )
+    assert _get_new_subjects_dir(True, tmp_path, "sub-foo", "ses-bar") == (
+        tmp_path
+        / "subjects"
+        / "sub-foo"
+        / "ses-bar"
+        / "t1"
+        / "long-foobar"
+        / "freesurfer_longitudinal",
+        "sub-foo_ses-bar.long.sub-foo_long-foobar",
+    )
+
+
+def _run_gtmseg_mock(freesurfer_id: str, subjects_dir: Path):
+    mri_folder = subjects_dir / freesurfer_id / "mri"
+    mri_folder.mkdir(parents=True)
+    for file_name in ("gtmseg.mgz", "gtmseg.ctab", "gtmseg.lta"):
+        (mri_folder / file_name).touch()
+
+
+def test_perform_gtmseg(tmp_path):
+    from unittest.mock import patch
+
+    from clinica.pipelines.pet.surface.utils import perform_gtmseg
+
+    with patch(
+        "clinica.pipelines.pet.surface.utils._run_gtmseg",
+        wraps=_run_gtmseg_mock,
+    ) as gtmseg_mock:
+        with patch(
+            "clinica.pipelines.pet.surface.utils._get_new_subjects_dir",
+            return_value=(tmp_path / "sub_foo", "sub_foo_long"),
+        ) as dir_mock:
+            (tmp_path / "sub_foo").mkdir()
+            perform_gtmseg(tmp_path, "sub_foo", "ses-bar", False)
+            gtmseg_mock.assert_called_once()
+            dir_mock.assert_called_once()
+
+
+def test_remove_nan_from_image(tmp_path):
+    import nibabel as nib
+    import numpy as np
+
+    from clinica.pipelines.pet.surface.utils import remove_nan_from_image
+    from clinica.utils.testing_utils import build_test_image_cubic_object
+
+    nib.save(
+        build_test_image_cubic_object((5, 5, 5), 0, np.nan, 1), tmp_path / "test.nii.gz"
+    )
+    result = remove_nan_from_image(tmp_path / "test.nii.gz")
+    assert not (np.isnan(nib.load(result).get_fdata())).any()
