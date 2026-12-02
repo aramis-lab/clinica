@@ -65,23 +65,20 @@ def _build_caps_freesurfer(tmp_path: Path, caps_name: str) -> Path:
     return caps
 
 
-def test_get_processed_images_returns_completed_image(tmp_path, monkeypatch):
+def test_get_processed_images_returns_completed_image(tmp_path):
     from clinica.pipelines.anatomical.freesurfer.t1.pipeline import T1FreeSurfer
 
-    monkeypatch.chdir(tmp_path)
-    # Relative paths avoid passing a Windows drive letter to the globber.
-    caps = _build_caps_freesurfer(tmp_path, "caps").relative_to(tmp_path)
+    caps = _build_caps_freesurfer(tmp_path, "caps")
 
     assert T1FreeSurfer.get_processed_images(
         caps, ["sub-01", "sub-02"], ["ses-M000", "ses-M000"]
     ) == ["sub-01_ses-M000"]
 
 
-def test_get_processed_images_rejects_conflicting_ids(tmp_path, monkeypatch):
+def test_get_processed_images_rejects_conflicting_ids(tmp_path):
     from clinica.pipelines.anatomical.freesurfer.t1.pipeline import T1FreeSurfer
 
-    monkeypatch.chdir(tmp_path)
-    caps = _build_caps_freesurfer(tmp_path, "sub-other_ses-M999").relative_to(tmp_path)
+    caps = _build_caps_freesurfer(tmp_path, "sub-other_ses-M999")
 
     with pytest.raises(ValueError, match="more than one distinct"):
         T1FreeSurfer.get_processed_images(caps, ["sub-01"], ["ses-M000"])
