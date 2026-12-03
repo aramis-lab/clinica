@@ -1,3 +1,7 @@
+from pathlib import Path
+
+import pytest
+
 from clinica.utils.testing_utils import build_bids_directory
 
 
@@ -38,3 +42,43 @@ def test_t1_freesurfer_dependencies(tmp_path, mocker):
             ThirdPartySoftware.FREESURFER, SpecifierSet(">=6.0.0"), Version("7.2.1")
         )
     ]
+
+
+def _build_caps_freesurfer(tmp_path: Path, caps_name: str) -> Path:
+    caps = tmp_path / caps_name
+    output = (
+        caps
+        / "subjects"
+        / "sub-01"
+        / "ses-M000"
+        / "t1"
+        / "freesurfer_cross_sectional"
+        / "sub-01_ses-M000"
+        / "mri"
+        / "aparc.a2009s+aseg.mgz"
+    )
+    output.parent.mkdir(parents=True)
+    output.touch()
+    (caps / "dataset_description.json").write_text(
+        '{"DatasetType": "derivative"}', encoding="utf-8"
+    )
+    return caps
+
+
+def test_get_processed_images_returns_completed_image(tmp_path):
+    from clinica.pipelines.anatomical.freesurfer.t1.pipeline import T1FreeSurfer
+
+    caps = _build_caps_freesurfer(tmp_path, "caps")
+
+    assert T1FreeSurfer.get_processed_images(
+        caps, ["sub-01", "sub-02"], ["ses-M000", "ses-M000"]
+    ) == ["sub-01_ses-M000"]
+
+
+def test_get_processed_images_rejects_conflicting_ids(tmp_path):
+    from clinica.pipelines.anatomical.freesurfer.t1.pipeline import T1FreeSurfer
+
+    caps = _build_caps_freesurfer(tmp_path, "sub-other_ses-M999")
+
+    with pytest.raises(ValueError, match="more than one distinct"):
+        T1FreeSurfer.get_processed_images(caps, ["sub-01"], ["ses-M000"])
