@@ -25,6 +25,9 @@
 !!! warning "Supported ADNI versions"
     Clinica is currently able to convert ADNI 1, GO, 2 and 3. It is not ready for ADNI 4.
 
+!!! tip "QuickStart"
+    See [Using the converter](#using-the-converter) for the command, input folders, and an example of the converted output. Start with `-m T1` to convert only T1-weighted MRI.
+
 ## Dependencies
 
 If you only [installed the core of Clinica](../Software/Installation.md), this pipeline needs the installation of the [**dcm2niix**](../Software/Third-party.md#dcm2nix) DICOM to NIfTI converter.
@@ -127,54 +130,26 @@ The converter can be run with the following command line:
 clinica convert adni-to-bids [OPTIONS] DATASET_DIRECTORY CLINICAL_DATA_DIRECTORY BIDS_DIRECTORY
 ```
 
-where:
+The command takes three directories:
 
-- `DATASET_DIRECTORY` is the path to the downloaded ADNI images' directory.
-Its content looks like:
+- `DATASET_DIRECTORY` contains the extracted images in participant folders, for example `adni-images/041_S_1002/`.
+- `CLINICAL_DATA_DIRECTORY` contains the extracted clinical CSV files, such as `adni-clinical/VISITS.csv`. Use a compatible export as described above.
+- `BIDS_DIRECTORY` is where Clinica writes the converted dataset, for example `adni-bids/`.
 
-```text
-DATASET_DIRECTORY
-├── 027_S_0074
-│   ├── 3-plane_localizer
-│   │   ├── ...
-│   │   └── 2015-02-13_09_52_18.0
-│   │       └── S249015
-│   ├── ADNI_Brain_PET__Raw
-│   │   ├── ...
-│   │   └── 2019-01-23_15_54_06.0
-│   │       └── I1119527
-│   ├── ADNI_Brain_PET__Raw_AV45
-│   │   ├── ...
-│   │   └── 2015-04-01_16_18_44.0
-│   │       └── I481838
-│   ├── Axial_DTI
-│   │   ├── ...
-│   │   └── 2019-01-24_10_35_14.0
-│   │       └── S788290
-│   ├── ...
-├── 041_S_1260
-│   ├── ...
-├── ...
-```
-
-- `CLINICAL_DATA_DIRECTORY` is the path to the directory where the CSV files with the clinical data are located.
-Its content looks like:
+For a T1-only conversion, the output looks like this (participant and session names vary):
 
 ```text
-CLINICAL_DATA_DIRECTORY
-├── ADAS_ADNI1.csv
-├── ADAS_ADNIGO23.csv
-├── ...
-├── VISITS.csv
-└── VITALS.csv
+adni-bids/
+├── participants.tsv
+└── sub-ADNI041S1002/
+    ├── sub-ADNI041S1002_sessions.tsv
+    └── ses-M000/
+        └── anat/
+            └── sub-ADNI041S1002_ses-M000_T1w.nii.gz
 ```
-
-- `BIDS_DIRECTORY` is the path to the output directory, where the BIDS-converted version of ADNI will be stored.
 
 ### Optional parameters
 
-The converter offers the possibility of converting only the clinical data (once the images are in the BIDS format) using the optional parameter `-c`.
-___
 Due to the high computational time required for converting all the modalities of the whole ADNI dataset, it is possible to convert a single modality at a time using the parameter `-m` with one of the following values:
 
 - `T1` for T1-weighted MRI
@@ -186,7 +161,9 @@ Due to the high computational time required for converting all the modalities of
 - `PET_TAU` for Flortaucipir (AV1451) PET
 - `FMAP` for Field Mapping
 ___
-`--pet_preprocessing_step` / `-pps` : this option allows to select the desired adni pet preprocessing step. Options are :
+Use `-c` to convert only clinical data after the images are in BIDS format.
+___
+`--pet-preprocessing-step` / `-pps` : this option allows to select the desired adni pet preprocessing step. Options are :
 
 - 0 : ADNI Brain PET: Raw ;
 - 1 : Co-registered Dynamic ;
