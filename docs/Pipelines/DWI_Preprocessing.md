@@ -81,14 +81,14 @@ Results are stored in the following folder of the
 
 The output files are:
 
-- `<source_file>_space-{T1w|b0}_preproc.{bval|bvec|nii.gz}`:
+- `<source_file>_space-{T1w|b0}_desc-preproc_dwi.{bval|bvec|nii.gz}`:
 corrected DWI dataset where the first volume of the dataset is the reference b0.
 - `<source_file>_space-{T1w|b0}_brainmask.nii.gz`:
 brain extracted image based on the reference b0.
 
 !!! note
-    If you ran the preprocessing pipeline using the T1-weighted image, your DWI dataset will be registered with the T1w image.
-    Otherwise, your DWI dataset will be registered with the reference b0 image.
+    `dwi-preprocessing-using-t1` writes the corrected DWI and mask on the subject's T1w grid (`space-T1w`).
+    The fieldmap variants write them on the reference DWI b0 grid (`space-b0`).
 
 ## Describing this pipeline in your paper
 
@@ -105,7 +105,7 @@ brain extracted image based on the reference b0.
     To obtain the transformation flow from the native diffusion space to the T1w MRI space, the skull-stripped b0 image was registered to the T1w MRI in two steps:
     first a rigid registration using the FSL `flirt` tool and then a non-linear registration using the SyN algorithm implemented in ANTs [[Avants et al., 2008](https://doi.org/10.1016/j.media.2007.06.004)].
     SyN is an inverse-consistent registration algorithm allowing EPI induced susceptibility artifact correction [[Leow et al., 2007](https://doi.org/10.1109/TMI.2007.892646)].
-    The resulting transformation was applied to the DWIs to correct for the susceptibility induced distortions and the diffusion weighting directions were appropriately updated [[Leemans & Jones, 2009](https://doi.org/10.1002/mrm.21890)].
+    The resulting transformation was applied to the DWIs to correct for the susceptibility induced distortions and resample the DWIs on the subject's T1w grid. The diffusion weighting directions were appropriately updated [[Leemans & Jones, 2009](https://doi.org/10.1002/mrm.21890)].
     Lastly, the DWI volumes were corrected for nonuniform intensity using the ANTs N4 bias field correction algorithm [[Tustison et al., 2010](https://doi.org/10.1109/TMI.2010.2046908)] and
     implemented in MRtrix3 [[Tournier et al., 2019](https://doi.org/10.1016/j.neuroimage.2019.116137)].
     A single multiplicative bias field from the reference b0 image was estimated,

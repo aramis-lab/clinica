@@ -55,12 +55,18 @@ with specific options :
 
 Results are stored in the following folder of the [CAPS hierarchy](../CAPS/Specifications.md#pet-imaging-data): `subjects/<participant_id>/<session_id>/pet_linear`.
 
-The main output files are:
+Each run writes one [PET](../glossary.md#pet) [SUVR](../glossary.md#suvr) image in
+[`MNI152NLin2009cSym`](https://bids-specification.readthedocs.io/en/stable/99-appendices/08-coordinate-systems.html)
+space. The reference region selected for the run appears as `suvr-<label>` in
+both possible filenames:
 
-- `<source_file>_space-MNI152NLin2009cSym_desc-Crop_res-1x1x1_suvr-<label>_pet.nii.gz`: [PET](../glossary.md#pet) [SUVR](../glossary.md#suvr) image registered to the [`MNI152NLin2009cSym` template](https://bids-specification.readthedocs.io/en/stable/99-appendices/08-coordinate-systems.html) and cropped.
-- `<source_file>_space-T1w_rigid.mat`: rigid transformation between the [PET](../glossary.md#pet) and T1w images estimated with [ANTs](https://stnava.github.io/ANTs/).
-- (optional) `<source_file>_space-MNI152NLin2009cSym_res-1x1x1_pet.nii.gz`: [PET](../glossary.md#pet) [SUVR](../glossary.md#suvr) image affinely registered to the [`MNI152NLin2009cSym` template](https://bids-specification.readthedocs.io/en/stable/99-appendices/08-coordinate-systems.html) (i.e. not cropped).
-- (optional) `<source_file>_space-T1w_pet.nii.gz`: [PET](../glossary.md#pet) image affinely registered to the associated T1w image.
+- By default, the image is cropped and saved as `<source_file>_space-MNI152NLin2009cSym_desc-Crop_res-1x1x1_suvr-<label>_pet.nii.gz`.
+- With `-ui` (`--uncropped_image`), the image is saved as `<source_file>_space-MNI152NLin2009cSym_res-1x1x1_suvr-<label>_pet.nii.gz`.
+
+The pipeline also writes `<source_file>_space-T1w_rigid.mat`, the rigid transform
+from PET to T1w space estimated with [ANTs](https://stnava.github.io/ANTs/).
+With `--save_pet_in_t1w_space`, it saves the intermediate rigidly transformed
+PET image as `<source_file>_space-T1w_pet.nii.gz`.
 
 ## Going further
 
