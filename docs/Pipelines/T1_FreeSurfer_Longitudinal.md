@@ -44,8 +44,9 @@ with specific options :
 When you pass a TSV to `-tsv` (or `--subjects_sessions_tsv`), include the
 columns `participant_id`, `session_id` and `long_id`. The longitudinal
 correction uses `long_id` to select the template created in the first step for
-each participant and session. Use the corresponding template ID, such as
-`long-M000M018`.
+each participant and session. Form the template ID from the selected sessions
+using the [CAPS naming convention](../../CAPS/Introduction/#subject-and-group-naming),
+such as `long-M000M018`.
 
 ```tsv
 participant_id	session_id	long_id
