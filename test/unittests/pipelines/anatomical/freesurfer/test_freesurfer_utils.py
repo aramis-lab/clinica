@@ -305,15 +305,17 @@ def test_generate_tsv_for_parcellation(tmp_path, prefix):
         for hemi in HemiSphere:
             with open(stats_folder / f"{hemi.value}.{filename}.stats", "w") as fp:
                 fp.write(
-                    generate_fake_parcellation_stats_file_content(dummy_number=42.0)
+                    generate_fake_parcellation_stats_file_content(
+                        dummy_number=42.0 if hemi == HemiSphere.LEFT else 43.0
+                    )
                 )
     _generate_tsv_for_parcellation(stats_folder, tmp_path, prefix, atlases)
     for atlas in atlases:
-        for info_type in (InfoType.VOLUME, InfoType.AREA, InfoType.THICKNESS):
+        for info_type in InfoType:
             tsv_file = tmp_path / f"{prefix}_parcellation-{atlas}_{info_type.value}.tsv"
             assert tsv_file.exists()
             df = pd.read_csv(tsv_file, sep="\t")
-            assert np.all(df["label_value"].values == 42.0)
+            expected_secondary_labels = []
             if info_type == InfoType.VOLUME:
                 expected_secondary_labels = [
                     f"volumetric_region{i}" for i in range(1, 4)
@@ -324,14 +326,16 @@ def test_generate_tsv_for_parcellation(tmp_path, prefix):
                 expected_secondary_labels = [
                     f"thickness_region{i}" for i in range(1, 2)
                 ]
-            expected_cortical_labels = [
-                f"{hemi.value}_{label}"
+            expected_cortical_values = {
+                f"{hemi.value}_{label}": 42.0 if hemi == HemiSphere.LEFT else 43.0
                 for hemi in HemiSphere
                 for label in TEST_PARCELLATION_STRUCT_NAMES
-            ]
-            assert set(df["label_name"]) == set(
-                expected_secondary_labels + expected_cortical_labels
-            )
+            }
+            assert not df["label_name"].duplicated().any()
+            assert dict(zip(df["label_name"], df["label_value"])) == {
+                **dict.fromkeys(expected_secondary_labels, 42.0),
+                **expected_cortical_values,
+            }
 
 
 def test_generate_regional_measures_file_not_found_error(tmp_path):
