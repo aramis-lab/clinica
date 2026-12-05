@@ -89,7 +89,7 @@ You can now use the [ClinicaDL framework](https://clinicadl.readthedocs.io/) pre
     The PET image is further intensity normalized using the average PET uptake
     in a reference region ([pons | pons + cerebellum]), resulting in a
     standardized uptake value ratio ([SUVR](../glossary.md#suvr)) map.
-    The [PET](../glossary.md#pet) [SUVR](../glossary.md#suvr) image in MNI space is finally cropped to remove the background,
+    By default, the [PET](../glossary.md#pet) [SUVR](../glossary.md#suvr) image in MNI space is finally cropped to remove the background,
     resulting in images of size 169×208×179 with 1 mm isotropic voxels.
 
 !!! tip

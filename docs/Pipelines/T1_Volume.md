@@ -99,7 +99,7 @@ modulation option changes their filename and interpretation:
 
 The unsmoothed files use
 `<source_file>_segm-{graymatter|whitematter|csf}_space-Ixi549Space_modulated-{on|off}_probability.nii.gz`.
-When smoothing is requested, the pipeline also writes maps with
+For each smoothing width set by `--smooth`, the pipeline also writes maps with
 `_fwhm-<label>` before `_probability.nii.gz`.
 
  <center>![](../img/T1_Volume/ex_GM_MNI_space.png)</center>

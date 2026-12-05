@@ -88,7 +88,7 @@ brain extracted image based on the reference b0.
 
 !!! note
     `dwi-preprocessing-using-t1` writes the corrected DWI and mask on the subject's T1w grid (`space-T1w`).
-    The fieldmap variants write them on the reference DWI b0 grid (`space-b0`).
+    `dwi-preprocessing-using-phasediff-fmap` writes them on the reference DWI b0 grid (`space-b0`).
 
 ## Describing this pipeline in your paper
 
