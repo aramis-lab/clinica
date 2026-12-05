@@ -324,8 +324,13 @@ def test_generate_tsv_for_parcellation(tmp_path, prefix):
                 expected_secondary_labels = [
                     f"thickness_region{i}" for i in range(1, 2)
                 ]
-            assert set(df["label_name"].values) == set(
-                expected_secondary_labels + TEST_PARCELLATION_STRUCT_NAMES
+            expected_cortical_labels = [
+                f"{hemi.value}_{label}"
+                for hemi in HemiSphere
+                for label in TEST_PARCELLATION_STRUCT_NAMES
+            ]
+            assert set(df["label_name"]) == set(
+                expected_secondary_labels + expected_cortical_labels
             )
 
 
