@@ -91,10 +91,16 @@ under the filename
 
 Results are stored in the following folder of the [CAPS hierarchy](../CAPS/Specifications.md#dartel-to-mni): `subjects/<participant_id>/<session_id>/t1/spm/dartel/group-<group_label>`.
 
-The main output files are:
+The probability maps in this folder are registered to `Ixi549Space`. The
+modulation option changes their filename and interpretation:
 
-- `<source_file>_segm-{graymatter|whitematter|csf}_space-Ixi549Space_modulated-on_fwhm-<label>_probability.nii.gz`: The modulated tissue probability maps, i.e. the tissue probability maps obtained with multiplied by their relative volume before and after spatial normalisation, into the MNI space.
-The different tissue maps that have been registered to the MNI space and modulated, i.e. divided by the jacobian of the transformation meaning that volume is preserved.
+- With `--modulate` (the default), `modulated-on` maps preserve tissue volume.
+- With `--no-modulate`, `modulated-off` maps preserve tissue concentration.
+
+The unsmoothed files use
+`<source_file>_segm-{graymatter|whitematter|csf}_space-Ixi549Space_modulated-{on|off}_probability.nii.gz`.
+For each smoothing width set by `--smooth`, the pipeline also writes maps with
+`_fwhm-<label>` before `_probability.nii.gz`.
 
  <center>![](../img/T1_Volume/ex_GM_MNI_space.png)</center>
  *<center><small>Final result: Probability Gray Matter in MNI space without smoothing (top) or smoothed using a 8 mm FWHM kernel (bottom).</small></center>*
