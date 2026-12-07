@@ -41,6 +41,19 @@ with specific options :
 
 --8<-- "snippets/pipelines_options.md:freesurfer"
 
+When you pass a TSV to `-tsv` (or `--subjects_sessions_tsv`), include the
+columns `participant_id`, `session_id` and `long_id`. The longitudinal
+correction uses `long_id` to select the template created in the first step for
+each participant and session. Form the template ID from the selected sessions
+using the [CAPS naming convention](../../CAPS/Introduction/#subject-and-group-naming),
+such as `long-M000M018`.
+
+```tsv
+participant_id	session_id	long_id
+sub-CLNC01	ses-M000	long-M000M018
+sub-CLNC01	ses-M018	long-M000M018
+```
+
 ??? info "Optional parameters common to all pipelines"
     --8<-- "snippets/pipelines_options.md:all"
 
