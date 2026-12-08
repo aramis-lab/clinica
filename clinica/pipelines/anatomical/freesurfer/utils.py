@@ -198,16 +198,12 @@ def _generate_tsv_for_parcellation(
                 hemi_to_stats_filename[HemiSphere.LEFT], info
             )
             for hemi in HemiSphere:
+                hemi_stats = hemi_to_stats_df[hemi][["StructName", col_name]].rename(
+                    columns={"StructName": "label_name", col_name: "label_value"}
+                )
+                hemi_stats["label_name"] = hemi.value + "_" + hemi_stats["label_name"]
                 stats_df = pd.concat(
-                    [
-                        stats_df,
-                        hemi_to_stats_df[hemi][["StructName", col_name]].rename(
-                            columns={
-                                "StructName": "label_name",
-                                col_name: "label_value",
-                            }
-                        ),
-                    ]
+                    [stats_df, hemi_stats]
                 )
             output_filename = (
                 output_dir / f"{prefix}_parcellation-{atlas}_{info.value}.tsv"
