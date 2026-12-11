@@ -152,7 +152,6 @@ def _get_pet_fdg_df(
             _get_images_pet_for_subject(
                 csv_dir,
                 subject,
-                _get_csv_data(Path(csv_dir)),
                 pet_preprocessing_step,
             )
         )
@@ -206,15 +205,14 @@ _get_qc_adni_3_df = partial(
 def _get_images_pet_for_subject(
     csv_dir: Path,
     subject: str,
-    csv_data: Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
     pet_preprocessing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP2,
 ) -> List[pd.DataFrame]:
     """Filter the PET images' QC dataframes for the given subject."""
     from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
         define_pet_processing_step_with_tracer,
+        get_images_pet,
+        load_all_images_metadata,
     )
-
-    from ._pet_utils import get_images_pet
 
     pet_qc_df, pet_qc_adni_3_df = _get_pet_qc_df(csv_dir), _get_qc_adni_3_df(csv_dir)
 
