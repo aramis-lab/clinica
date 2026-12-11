@@ -830,22 +830,16 @@ def produce_tsv(pet, atlas_files):
             region_names.append(annot_atlas_left[2][r].astype(str) + "_lh")
             region_names.append(annot_atlas_left[2][r].astype(str) + "_rh")
 
-            mask_left = annot_atlas_left[0] == r
-            mask_left = np.uint(mask_left)
-
-            masked_data_left = mask_left * lh_pet_mgh
-            if np.sum(mask_left) == 0:
-                average_region.append(np.nan)
-            else:
-                average_region.append(np.sum(masked_data_left) / np.sum(mask_left))
-
-            mask_right = annot_atlas_right[0] == r
-            mask_right = np.uint(mask_right)
-            masked_data_right = mask_right * rh_pet_mgh
-            if np.sum(mask_right) == 0:
-                average_region.append(np.nan)
-            else:
-                average_region.append(np.sum(masked_data_right) / np.sum(mask_right))
+            # Select region vertices before reducing so NaNs elsewhere do not
+            # contaminate this region's mean.
+            region_left = lh_pet_mgh[annot_atlas_left[0] == r]
+            region_right = rh_pet_mgh[annot_atlas_right[0] == r]
+            average_region.append(
+                np.mean(region_left, dtype=np.float64) if region_left.size else np.nan
+            )
+            average_region.append(
+                np.mean(region_right, dtype=np.float64) if region_right.size else np.nan
+            )
 
         final_tsv = pds.DataFrame(
             {
