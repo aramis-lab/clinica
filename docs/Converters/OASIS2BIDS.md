@@ -1,9 +1,6 @@
 <!-- markdownlint-disable MD046 -->
 # `oasis-to-bids` – Conversion of the Open Access Series of Imaging Studies (OASIS) to BIDS
 
-!!! warning
-    We do not currently support the conversion of OASIS-2.
-
 ??? quote "Description reproduced from the [OASIS' webpage](https://sites.wustl.edu/oasisbrains)"
     The Open Access Series of Imaging Studies (OASIS) is a project aimed at making MRI data sets of the brain freely available to the scientific community.
     By compiling and freely distributing MRI data sets, we hope to facilitate future discoveries in basic and clinical neuroscience.
@@ -44,6 +41,18 @@ For each subject, among the multiple T1w MR images available, we select the aver
 
 
 ## Using the converter
+
+!!! warning "Check image orientation"
+    Some OASIS images may have missing spatial orientation metadata. For NIfTI
+    images, check the `qform_code` and `sform_code` header fields. A value of
+    `0` means that the corresponding transform is not defined. If both codes are
+    `0`, NiBabel uses a fallback affine rather than a qform or sform transform.
+    See the [NiBabel documentation](
+        https://nipy.org/nibabel/nifti_images.html#the-nifti-affines).
+
+    The OASIS-1 converter sets the qform and sform when writing NIfTI output.
+    Check the orientation and alignment of the converted images before using
+    them in downstream pipelines; nonzero codes alone do not verify alignment.
 
 The converter can be run with the following command line:
 

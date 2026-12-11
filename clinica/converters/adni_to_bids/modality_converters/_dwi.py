@@ -16,6 +16,7 @@ def convert_dwi(
     subjects: Iterable[str],
     force_new_extraction: bool = False,
     n_procs: int = 1,
+    **kwargs,
 ):
     """Convert DW images of ADNI into BIDS format.
 
@@ -47,7 +48,8 @@ def convert_dwi(
     """
     from clinica.utils.stream import cprint
 
-    from .._utils import ADNIModalityConverter, paths_to_bids
+    from .._modality import ADNIModalityConverter
+    from .._utils import paths_to_bids
 
     cprint(
         f"Calculating paths of DWI images. Output will be stored in {conversion_dir}.",
@@ -100,7 +102,10 @@ def _compute_dwi_paths(
     dwi_dfs_list = []
     # Loading needed .csv files
     adni_merge = load_clinical_csv(csv_dir, "ADNIMERGE")
-    mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15")
+    mayo_mri_qc = load_clinical_csv(
+        csv_dir, "MAYOADIRL_MRI_IMAGEQC_12_08_15"
+    )  # TODO : remove with v>0.11
+    # mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15") # PR 1627
     mayo_mri_qc = mayo_mri_qc[mayo_mri_qc.series_type == "DTI"]
     mri_list = load_clinical_csv(csv_dir, "MRILIST")
 

@@ -7,7 +7,7 @@ import pandas as pd
 import pydicom as pdcm
 from fsspec.implementations.local import LocalFileSystem
 
-from clinica.utils.stream import cprint
+from clinica.utils.stream import cprint, log_and_warn
 
 __all__ = [
     "merge_imaging_and_clinical_data",
@@ -122,57 +122,160 @@ def _handle_manufacturer(x: str) -> str:
         return "Unknown"
 
 
-def _check_file(directory: Path, pattern: str) -> Path:
-    try:
-        data_file = [f for f in directory.glob(pattern)]
-    except StopIteration:
-        raise FileNotFoundError("Clinical data file not found.")
+class GENFIDataVersion(str, Enum):
+    DF6 = "DF6"
+    DF7 = "DF7"
+
+
+def _check_version_for_metadata_files(
+    clinical_data_directory: Path,
+) -> GENFIDataVersion:
+    """Checks the presence of clinical data files and determines their version.
+
+    Parameters
+    ----------
+    clinical_data_directory : Path
+        Path to the directory containing clinical data files.
+
+    Returns
+    -------
+    GENFIDataVersion
+        The detected clinical data version.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no matching clinical data files are found or if multiple
+        incompatible versions are detected.
+    """
+    import re
+
+    pattern = re.compile(
+        r"^\w*FINAL.*(IMAGING|DEMOGRAPHICS|CLINICAL|BIOSAMPLES|NEUROPSYCH|GENETICS).*(MASTER|DF\d).*\.xlsx$"
+    )
+
+    version_list = [
+        match.group(2)
+        for file in clinical_data_directory.rglob("*.xlsx")
+        if (match := pattern.search(file.name))
+    ]
+
+    if len(version_list) == 0:
+        raise FileNotFoundError(
+            f"No known version found. Clinical data should match:\n'{pattern}'\nAborting."
+        )
+
+    if set(version_list) == {"DF6", "MASTER"}:
+        return GENFIDataVersion("DF6")
+
+    if len(list(set(version_list))) > 1:
+        raise FileNotFoundError(
+            f"Clinical data of different versions found, expected one. Aborting."
+        )
+
+    return GENFIDataVersion(version_list[0])
+
+
+def _define_clinical_data_list_by_version(data_version: GENFIDataVersion) -> list[str]:
+    """Defines the list of expected clinical data filenames based on version.
+
+    Parameters
+    ----------
+    data_version : GENFIDataVersion
+        The clinical data version (e.g. DF6 or DF7).
+
+    Returns
+    -------
+    list of str
+        List of filename patterns corresponding to the expected clinical data files.
+    """
+    base_list = [
+        "FINAL*IMAGING*.xlsx",
+        "FINAL*DEMOGRAPHICS*.xlsx",
+        "FINAL*CLINICAL*.xlsx",
+        "FINAL*BIOSAMPLES*.xlsx",
+        "FINAL*NEUROPSYCH*.xlsx",
+    ]
+
+    if data_version == GENFIDataVersion.DF6:
+        return base_list
+
+    if data_version == GENFIDataVersion.DF7:
+        return base_list + ["FINAL*GENETICS*.xlsx"]
+
+
+def _find_clinical_file_path(directory: Path, pattern: str) -> Path:
+    data_file = [f for f in directory.glob(pattern)]
+
     if len(data_file) == 0:
-        raise FileNotFoundError("Clinical data not found or incomplete. Aborting")
+        raise FileNotFoundError(
+            f"'{pattern}' clinical data not found or incomplete. Aborting."
+        )
+
     if len(data_file) > 1:
-        raise ValueError("Too many data files found, expected one. Aborting.")
+        raise ValueError(
+            f"Too many data files found matching '{pattern}', expected one. Aborting."
+        )
+
     return data_file[0]
 
 
 def parse_clinical_data(clinical_data_directory: Path) -> pd.DataFrame:
-    return _complete_clinical_data(*_find_clinical_data(clinical_data_directory))
+    cprint("Looking for clinical data...", lvl="info")
+
+    clinical_data_version = _check_version_for_metadata_files(clinical_data_directory)
+
+    patterns = _define_clinical_data_list_by_version(clinical_data_version)
+
+    return _complete_clinical_data(
+        _find_clinical_data(
+            clinical_data_directory,
+            patterns[0],
+        ),
+        [
+            _find_clinical_data(clinical_data_directory, pattern)
+            for pattern in patterns[1:]
+        ],
+        clinical_data_version == GENFIDataVersion.DF6,
+    )
 
 
 def _find_clinical_data(
     clinical_data_directory: Path,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Finds the clinical data associated with the dataset.
+    pattern: str,
+) -> pd.DataFrame:
+    """Finds the clinical data associated with the pattern in the cdd.
 
     Parameters
     ----------
     clinical_data_directory: Path
         The path to the clinical data.
 
+    pattern : str
+        Pattern to find the clinical data
+
     Returns
     -------
-    List[pd.DataFrame]
-        Dataframes containing the clinical data
+    pd.DataFrame
+        Dataframe containing the clinical data
     """
-    cprint("Looking for clinical data.", lvl="info")
 
-    return tuple(
-        _read_file(_check_file(clinical_data_directory, pattern))
-        for pattern in (
-            "FINAL*DEMOGRAPHICS*.xlsx",
-            "FINAL*IMAGING*.xlsx",
-            "FINAL*CLINICAL*.xlsx",
-            "FINAL*BIOSAMPLES*.xlsx",
-            "FINAL*NEUROPSYCH*.xlsx",
-        )
-    )
+    return _read_file(_find_clinical_file_path(clinical_data_directory, pattern))
 
 
 def _read_file(data_file: Path) -> pd.DataFrame:
+    df_genfi_1 = pd.read_excel(data_file)
+    df_genfi_2 = (
+        pd.read_excel(data_file, sheet_name=1)
+        if "GENETICS" not in data_file.name
+        else pd.DataFrame()
+    )
+
     return (
         pd.concat(
             [
-                pd.read_excel(data_file),
-                pd.read_excel(data_file, sheet_name=1),
+                df_genfi_1,
+                df_genfi_2,
             ]
         )
         .convert_dtypes()
@@ -180,55 +283,191 @@ def _read_file(data_file: Path) -> pd.DataFrame:
     )
 
 
+def _merge_and_coalesce(
+    left_df: pd.DataFrame,
+    right_df: pd.DataFrame,
+    on: List[str],
+) -> pd.DataFrame:
+    """
+    Sub-function to outer merge and coalesce duplicates :
+    - Keeps all keys from both left_df and right_df
+    - For overlapping non-key columns, fills left_df n/a values with right_df actual values
+    """
+    # Drops rows without keys
+    left_df = left_df.copy().dropna(subset=on)
+    right_df = right_df.copy().dropna(subset=on)
+
+    # Outer merge dfs
+    merged_df = left_df.merge(
+        right_df,
+        how="outer",
+        on=on,
+        suffixes=("", "_duplicate"),
+    )
+
+    # Coalesces overlapping columns
+    for col in right_df.columns:
+        if (dup_col := f"{col}_duplicate") in merged_df.columns:
+            merged_df[col] = merged_df[col].combine_first(
+                merged_df[dup_col]
+            )  # Fills n/a in left_df with right_df values
+            merged_df.drop(columns=[dup_col], inplace=True)
+
+    return merged_df
+
+
 def _complete_clinical_data(
-    df_demographics: pd.DataFrame,
     df_imaging: pd.DataFrame,
-    df_clinical: pd.DataFrame,
-    df_biosamples: pd.DataFrame,
-    df_neuropsych: pd.DataFrame,
+    df_clinical_list: list[pd.DataFrame],
+    df6: bool = False,
 ) -> pd.DataFrame:
     """Merges the different clincal dataframes into one.
 
     Parameters
     ----------
-    df_demographics: pd.DataFrame
-        Dataframe containing the demographic data
-
     df_imaging: pd.DataFrame
         Dataframe containing the imaging data
 
-    df_clinical: pd.DataFrame
-        Dataframe containing the clinical data
+    df_clinical_list: list[pd.DataFrame]
+        List of dataframes containing the remaining clinical data
 
-    df_biosamples: pd.DataFrame
-        Dataframe containing the biosample data
-
-    df_neuropsych: pd.DataFrame
-        Dataframe containing the neuropsych data
+    df6: bool
+        Boolean indicating if DF6 clinical data are used. By default set to False
 
     Returns
     -------
     df_clinical_complete: pd.DataFrame
-        Dataframe with the data of the 3 input dataframes
+        Dataframe with the data from the input dataframes
     """
     merge_key = ["blinded_code", "blinded_site", "visit"]
-    df_clinical_complete = df_imaging.merge(
-        df_demographics, how="inner", on=merge_key
-    ).drop(columns="diagnosis")
-    df_clinical_complete = df_clinical_complete.merge(
-        df_biosamples, how="inner", on=merge_key
-    )
-    df_clinical_complete = df_clinical_complete.merge(
-        df_neuropsych, how="inner", on=merge_key
-    )
-    df_clinical = df_clinical.dropna(subset=merge_key)
-    return df_clinical_complete.merge(df_clinical, how="inner", on=merge_key)
+
+    df_clinical_complete = df_imaging.copy()
+
+    # A non coherent datetime value is found in the 'visit' column of the DEMOGRAPHICS clinical data in DF6
+    # The column is thus cast into Int64 and the associated problematic row is removed
+    if df6:
+        df_clinical_list[0] = df_clinical_list[0][
+            pd.to_numeric(df_clinical_list[0]["visit"], errors="coerce").notna()
+        ]
+
+    for df in df_clinical_list:
+        df_clinical_complete = _merge_and_coalesce(
+            df_clinical_complete, df, on=merge_key
+        )
+
+    return df_clinical_complete
+
+
+def _specs_depending_on_option(full: bool, gif: bool) -> str:
+    """Returns specs filename to use based on optional values.
+
+    Parameters
+    ----------
+    full: bool
+        If True, returns full specs filename
+
+    gif: bool
+        If True, returns gif specs filename
+
+    Returns
+    -------
+    [specs_filename]: str
+        Option-based specs filename
+    """
+    if full:
+        return "full_specs"
+
+    if gif:
+        return "gif_specs"
+
+    return "mandatory_specs"
+
+
+def _load_clinical_data_list(cdt_path: Path) -> list[str]:
+    """Load the list of clinical data fields selected by the user from a txt file.
+
+    Parameters
+    ----------
+    cdt_path: Path
+        TXT file containing the data fields the user wishes to have from the excel spreadsheets
+
+    Returns
+    -------
+    list[str]
+        List of selected clinical data fields
+    """
+    clinical_data_list = []
+
+    index_data_list = []
+
+    full_specs_path = Path(__file__).parent / "specifications/full_specs.csv"
+
+    full_specs_values = pd.read_csv(
+        full_specs_path,
+        sep=";",
+    )["sessions"].tolist()
+
+    with open(cdt_path, "r", encoding="utf-8") as f:
+        for index, line in enumerate(f, start=1):
+            if data := line.strip():
+                if data in full_specs_values:
+                    clinical_data_list.append(data)
+
+                else:
+                    index_data_list.append((index, data))
+
+    if not clinical_data_list:
+        log_and_warn(
+            f"File for option '-clinical_data_txt/cdt' at location {cdt_path} does not contain any valid entry.",
+            UserWarning,
+        )
+
+    if index_data_list:
+        message = (
+            f"Some data listed in the option file '-clinical_data_txt/cdt' at location {cdt_path} "
+            + "are not found within the column 'sessions' of the specification file 'full_specs.csv':\n"
+            + "\n".join(f"- Line {index}: '{data}'" for index, data in index_data_list)
+            + "\nThey will be ignored.\n"
+            + "Every available data options are written within the column 'sessions' "
+            + f"of the specification file 'full_specs.csv' at location {full_specs_path}."
+        )
+
+        log_and_warn(message, UserWarning)
+
+    return clinical_data_list
+
+
+def _merge_clinical_data_list_into_df(
+    clinical_data_list: list[str], df_to_complete: pd.DataFrame
+) -> pd.DataFrame:
+    """Merge clinical data list into the 'sessions' column of a specs like dataframe to complete.
+
+    Parameters
+    ----------
+    clinical_data_list: list[str]
+        List of selected clinical data fields
+
+    df_to_complete: pd.DataFrame
+        Specs like dataframe to complete
+
+    Returns
+    -------
+    pd.DataFrame
+        Dataframe to complete
+    """
+
+    for value in clinical_data_list:
+        if value not in df_to_complete["sessions"].tolist():
+            df_to_complete.loc[len(df_to_complete), "sessions"] = value
+
+    return df_to_complete
 
 
 def prepare_dataset_to_bids_format(
     complete_data_df: pd.DataFrame,
-    gif: bool,
-    path_to_clinical_tsv: Path,
+    path_to_clinical_txt: Path,
+    gif: bool = False,
+    full: bool = False,
 ) -> Dict[str, pd.DataFrame]:
     """Selects the data needed to write the participants, sessions, and scans tsvs.
 
@@ -237,43 +476,51 @@ def prepare_dataset_to_bids_format(
     complete_data_df: pd.DataFrame
         Dataframe containing the merged data extracted from the raw images and the clinical data
 
-    gif: bool
-        If True, indicates the user wants to have the values of the gif parcellation
+    path_to_clinical_txt: Path
+        TXT file containing the data fields the user wishes to have from the excel spreadsheets
 
-    path_to_clinical_tsv: Path
-        TSV file containing the data fields the user wishes to have from the excel spreadsheets
+    gif: bool
+        False by default. If True, indicates the user wants to get all clinical data fields
+
+    full: bool
+        False by default. If True, indicates the user wants to get all clinical data fields
 
     Returns
     -------
     Dict[str, pd.DataFrame]
         Dictionary containing as key participants, sessions and scans, and the values wanted for each tsv
     """
+
     complete_data_df = complete_data_df.drop_duplicates(
         subset=["participant_id", "session_id", "modality", "run_num", "bids_filename"]
     ).set_index(
         ["participant_id", "session_id", "modality", "run_num", "bids_filename"],
         verify_integrity=True,
     )
-    specifications = pd.read_csv(Path(__file__).parent / "specifications.csv", sep=";")
-    if not gif:
-        specifications = specifications.head(8)
-    # add additional data through csv
-    if path_to_clinical_tsv:
-        additional_data_df = pd.read_csv(path_to_clinical_tsv, sep="\t")
-        data_mapping = pd.read_csv(Path(__file__) / "data_mapping.tsv", sep="\t")
-        pre_addi_df = data_mapping.merge(additional_data_df, how="inner", on="data")
-        addi_df = pd.DataFrame(
-            [
-                pre_addi_df["data"][pre_addi_df["dest"] == x].values.tolist()
-                for x in ("participants", "sessions", "scans")
-            ]
-        ).transpose()
-        addi_df.columns = ["participants", "sessions", "scans"]
-        df_to_write = pd.concat([specifications, addi_df])
-    else:
-        df_to_write = specifications
+
+    specifications = pd.read_csv(
+        Path(__file__).parent
+        / "specifications"
+        / f"{_specs_depending_on_option(full, gif)}.csv",
+        sep=";",
+    )
+
+    if path_to_clinical_txt:
+        if full:
+            log_and_warn(
+                "The '-full' flag is being used, "
+                "using the '-clinical_data_txt/-cdt' option is redundant and will be ignored.",
+                UserWarning,
+            )
+
+        else:
+            specifications = _merge_clinical_data_list_into_df(
+                _load_clinical_data_list(path_to_clinical_txt),
+                specifications.copy(),
+            )
+
     return {
-        col: complete_data_df.filter(items=list(df_to_write[col]))
+        col: complete_data_df.filter(items=list(specifications[col]))
         for col in ["participants", "sessions", "scans"]
     }
 
