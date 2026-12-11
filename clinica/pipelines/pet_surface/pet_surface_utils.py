@@ -1,3 +1,6 @@
+import os
+
+
 def get_new_subjects_dir(is_longitudinal, caps_dir, subject_id, session_id):
     """Extract SUBJECT_DIR.
 
@@ -361,6 +364,57 @@ def suvr_normalization(pet_path, mask):
     return suvr_filename
 
 
+def _setting_mris_expand_cmd(in_surface) -> str:
+    from pathlib import Path
+    from sys import platform
+
+    cmd = (
+        "mris_expand -thickness -N 13 "
+        + in_surface
+        + " 0.65 "
+        + Path(in_surface).name
+        + "_exp-"
+    )
+    # If system is MacOS, this export command must be run just before the mri_vol2surf command to bypass MacOs security
+    if platform == "darwin":
+        cmd = "export DYLD_LIBRARY_PATH=$FREESURFER_HOME/lib/gcc/lib && " + cmd
+
+    return cmd
+
+
+def _running_mris_expand_with_subprocess(cmd: str) -> None:
+    import subprocess
+
+    subprocess_mris_expand = subprocess.run(
+        cmd,
+        shell=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if subprocess_mris_expand.returncode != 0:
+        raise ValueError("mris_expand failed, returned non-zero code")
+
+
+def _check_mri_expand_file_location_then_move(
+    working_directory: str, input_file_location: str
+) -> str:
+    import shutil
+    from pathlib import Path
+
+    filename = Path(input_file_location).name
+    expected_location = f"{working_directory}/{filename}_exp-"
+
+    if Path(input_file_location + "_exp-000").is_file():
+        for i in range(0, 14):
+            identifier = str(i).zfill(3)
+            shutil.move(
+                f"{input_file_location}_exp-" + identifier,
+                expected_location + identifier,
+            )
+
+    return expected_location
+
+
 def mris_expand(in_surface):
     """mris_expand is using the freesurfer function of the same name. It expands the white input surface toward the pial,
     generating 7 surfaces at 35%, 40%, 45%, 50%, 55%, 60%, 65% of thickness.
@@ -373,58 +427,32 @@ def mris_expand(in_surface):
         (list of strings) List of path to the generated surfaces
     """
     import os
-    import shutil
-    import subprocess
-    import sys
 
-    # bug in mris_expand : you are not allowed to write the surfaces elsewhere than in the surf folder
-    # -N is a hidden parameter (not documented) that allows the user to specify the number of surface generated between
+    from clinica.pipelines.pet_surface.pet_surface_utils import (  # noqa
+        _check_mri_expand_file_location_then_move,
+        _running_mris_expand_with_subprocess,
+        _setting_mris_expand_cmd,
+    )
+    from clinica.utils.stream import cprint
+
+    # RQ 1 : mris_expand write results where the script is executed
+    # RQ 2 : -N is a hidden parameter (not documented) that allows the user to specify the number of surface generated between
     # source and final target surface. Here target is 65% of thickness, with 13 surfaces. Then we only keep the surfaces
     # we are interested in.
 
-    out_file = in_surface + "_exp-"
-    cmd = "mris_expand -thickness -N 13 " + in_surface + " 0.65 " + out_file
-    # If system is MacOS, this export command must be run just before the mri_vol2surf command to bypass MacOs security
-    if sys.platform == "darwin":
-        cmd = "export DYLD_LIBRARY_PATH=$FREESURFER_HOME/lib/gcc/lib && " + cmd
-
-    subprocess_mris_expand = subprocess.run(
-        cmd,
-        shell=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    if subprocess_mris_expand.returncode != 0:
-        raise ValueError("mris_expand failed, returned non-zero code")
-
-    # Move surface file to the current directory
-    out_filelist = [
-        out_file + "007",
-        out_file + "008",
-        out_file + "009",
-        out_file + "010",
-        out_file + "011",
-        out_file + "012",
-        out_file + "013",
-    ]
-    out_in_node = [os.path.abspath("./" + os.path.basename(x)) for x in out_filelist]
-    for i in range(len(out_filelist)):
-        shutil.move(out_filelist[i], out_in_node[i])
+    _running_mris_expand_with_subprocess(_setting_mris_expand_cmd(in_surface))
 
     # Remove useless surfaces (0%, 5%, 10%, 15%, 20%, 25% and 30% of thickness)
-    to_remove = [
-        out_file + "000",
-        out_file + "001",
-        out_file + "002",
-        out_file + "003",
-        out_file + "004",
-        out_file + "005",
-        out_file + "006",
-    ]
-    for i in range(len(to_remove)):
-        os.remove(to_remove[i])
+    cprint(msg="Removing unnecessary mris_expands outputs (000 to 007)", lvl="debug")
 
-    return out_in_node
+    out_file = _check_mri_expand_file_location_then_move(
+        working_directory=os.getcwd(), input_file_location=in_surface
+    )
+
+    for file in [out_file + str(x).zfill(3) for x in range(0, 7)]:
+        os.remove(file)
+
+    return [os.path.abspath(out_file + str(x).zfill(3)) for x in range(7, 14)]
 
 
 def surf2surf(
@@ -780,8 +808,6 @@ def produce_tsv(pet, atlas_files):
     import numpy as np
     import pandas as pds
 
-    from clinica.utils.stream import cprint
-
     # Extract data from projected PET data
     lh_pet_mgh = np.squeeze(nib.load(pet[0]).get_fdata(dtype="float32"))
     rh_pet_mgh = np.squeeze(nib.load(pet[1]).get_fdata(dtype="float32"))
@@ -839,6 +865,21 @@ def produce_tsv(pet, atlas_files):
     return os.path.abspath(filename_tsv[0]), os.path.abspath(filename_tsv[1])
 
 
+def merge_nifti_volumes(inputs: list[str]) -> str:
+    import os
+
+    import nibabel as nib
+    from nilearn.image import concat_imgs
+
+    sorted_inputs = sorted(
+        inputs, key=lambda p: int(p.split("/")[-1].split(".nii.gz")[0])
+    )
+    merged_image = concat_imgs([nib.load(p) for p in sorted_inputs])
+    output_path = os.getcwd() + "/merged_image.nii.gz"
+    nib.save(merged_image, output_path)
+    return output_path
+
+
 def get_wf(
     subject_id,
     session_id,
@@ -888,7 +929,6 @@ def get_wf(
     import nipype.interfaces.utility as niu
     import nipype.pipeline.engine as pe
     from nipype.interfaces.freesurfer import ApplyVolTransform, MRIConvert, Tkregister2
-    from nipype.interfaces.fsl import Merge
     from nipype.interfaces.petpvc import PETPVC
     from nipype.interfaces.spm import Coregister, Normalize12
 
@@ -974,7 +1014,12 @@ def get_wf(
         raise Exception("CSV file : " + labelconversion.inputs.csv + " does not exist.")
 
     merge_volume = pe.Node(
-        Merge(output_type="NIFTI_GZ", dimension="t"), name="merge_volume"
+        niu.Function(
+            input_names=["inputs"],
+            output_names=["merged_file"],
+            function=utils.merge_nifti_volumes,
+        ),
+        name="merge_volume",
     )
 
     vol2vol = pe.Node(
@@ -1352,7 +1397,7 @@ def get_wf(
             (vol2vol, pons_normalization, [("transformed_file", "pet_path")]),
             (vol2vol_mask, pons_normalization, [("transformed_file", "mask")]),
             (convert_gtmseg, labelconversion, [("out_file", "gtmsegfile")]),
-            (labelconversion, merge_volume, [("list_of_regions", "in_files")]),
+            (labelconversion, merge_volume, [("list_of_regions", "inputs")]),
             (merge_volume, pvc, [("merged_file", "mask_file")]),
             (pons_normalization, pvc, [("suvr", "in_file")]),
             (reformat_surface_name, mris_exp, [("out", "in_surface")]),

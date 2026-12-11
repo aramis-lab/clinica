@@ -1,10 +1,20 @@
+from enum import Enum
 from pathlib import Path
 
 import pandas as pd
 
+from clinica.converters.adni_to_bids._modality import (
+    ADNIModalityConverter,
+    ADNIPETPreprocessingStep,
+)
 from clinica.utils.stream import cprint
 
-__all__ = ["load_all_images_metadata", "get_images_pet"]
+__all__ = [
+    "load_all_images_metadata",
+    "get_images_pet",
+    "ADNITracer",
+    "define_pet_processing_step_with_tracer",
+]
 
 
 def load_all_images_metadata(csv_dir: Path) -> pd.DataFrame:
@@ -27,6 +37,24 @@ def load_all_images_metadata(csv_dir: Path) -> pd.DataFrame:
     )
 
     return all_images
+
+
+class ADNITracer(str, Enum):
+    AV45 = "AV45"
+    FBB = "FBB"
+    PIB = "PIB"
+    FDG = "FDG"
+    AV1451 = "AV1451"
+
+
+def define_pet_processing_step_with_tracer(
+    tracer: ADNITracer, step: ADNIPETPreprocessingStep
+) -> str:
+    if step == ADNIPETPreprocessingStep.STEP0:
+        return f"{step.value} {tracer.value}"
+    if tracer == ADNITracer.FDG:
+        return step.value
+    return f"{tracer.value} {step.value}"
 
 
 def get_images_pet(

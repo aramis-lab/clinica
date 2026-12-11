@@ -6,6 +6,65 @@ Main changes to this code/ project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## Clinica 0.12.0
+
+### Fixed
+- [OASIS3] Explicit nans in the modality mapping (PR[#1692](https://github.com/aramis-lab/clinica/pull/1692))
+- [PET-Volume] Fix pvc_psf_tsv option (PR[#1712](https://github.com/aramis-lab/clinica/pull/1712)
+
+### Enhanced
+- [T1/FLAIR Linear] Set higher value for N4BiasFieldCorrection b-spline parameter (PR[#1700](https://github.com/aramis-lab/clinica/pull/1700))
+- [PET-Surface] Remove FSL from dependencies by replacing `fslmerge` with a python function (PR[#1713](https://github.com/aramis-lab/clinica/pull/1713)
+- [DOC] Update information for mrtrix3 and convert3d (PR[#1705](https://github.com/aramis-lab/clinica/pull/1705))
+- [DOC] Simplify ITK and PETPVC download instructions (PR[#1719](https://github.com/aramis-lab/clinica/pull/1719))
+
+### Added
+- [OASIS2] New converter implementation (PR[#1701](https://github.com/aramis-lab/clinica/pull/1701)) : thanks to [@NSK0904](https://github.com/NSK0904), his first contribution!)
+- [OASIS3] Adapt converter to handle both documented and official download processes (PR[#1694](https://github.com/aramis-lab/clinica/pull/1694))
+- [OASIS3] OASIS3-to-bids : add new modalities PET TAU and option `subjects_list` PR[#1687](https://github.com/aramis-lab/clinica/pull/1687))
+
+### Information
+- [IOTools] Some IOtools to be deprecated in the next release (PR[#1729](https://github.com/aramis-lab/clinica/pull/1729))
+
+## Clinica 0.11.3
+
+### Fixed
+- [Documentation] Upgrade pymdown-extensions (PR[#1682](https://github.com/aramis-lab/clinica/pull/1682))
+- [Pipelines] PET-Surface : fix paths in mris_expand (PR[#1651](https://github.com/aramis-lab/clinica/pull/1651), PR[#1675](https://github.com/aramis-lab/clinica/pull/1675))
+- [Converters] Genfi-to-Bids : Ensure compatibility with DF6 (PR[#1661](https://github.com/aramis-lab/clinica/pull/1661))
+- [Converters] Adni-to-Bids : Fix for case where no FLAIR images (PR[#1672](https://github.com/aramis-lab/clinica/pull/1672))
+
+
+## Clinica 0.11.0
+
+### Fixed
+- [Pipelines] SPM pipelines : fix command setting with Mac (PR[#1608](https://github.com/aramis-lab/clinica/pull/1608))
+- [Pipelines] PET-Volume : fix field to allow for completion (PR[#1543](https://github.com/aramis-lab/clinica/pull/1543))
+- [Pipelines] PET-Volume computes 4 atlases statistics as expected (PR[#1578](https://github.com/aramis-lab/clinica/pull/1578))
+- [Pipelines] PET-Surface : fix missing argument (PR[#1639](https://github.com/aramis-lab/clinica/pull/1639))
+- [Dependencies] Update dependencies (BrainStat) and perform associated fixes (PR[#1643](https://github.com/aramis-lab/clinica/pull/1643))
+- [Converters] IXI-to-bids now follows latest BIDS specifications (PR[#1563](https://github.com/aramis-lab/clinica/pull/1563), PR[#1564](https://github.com/aramis-lab/clinica/pull/1564), PR[#1565](https://github.com/aramis-lab/clinica/pull/1565))
+- [Converters] ADNI-to-bids : fix to handle case where empty sessions dataframe (PR[#1625](https://github.com/aramis-lab/clinica/pull/1625/changes))
+
+### Enhanced
+- [Pipelines] PET-Volume function ApplySegmentationDeformation now inherits from Nipype class (PR[#1548](https://github.com/aramis-lab/clinica/pull/1548))
+- [Converters] GENFI-to-bids : `ses-M[months]` replaced with `ses-visit` (PR[#1607](https://github.com/aramis-lab/clinica/pull/1607))
+- [Converters] GENFI-to-bids : fix option `-cdt` (PR[#1647](https://github.com/aramis-lab/clinica/pull/1647))
+- [Other] Adaptation of user id retrieval for docker processes (PR[#1606](https://github.com/aramis-lab/clinica/pull/1606))
+
+### Added
+- [Pipelines] Support SPM25 for **T1-Volume** (PR[#1542](https://github.com/aramis-lab/clinica/pull/1542))
+- [Pipelines] Support SPM25 for **PET-Volume** (PR[#1547](https://github.com/aramis-lab/clinica/pull/1547))
+- [Pipelines] Support SPM25 for **PET-Surface** (PR[#1609](https://github.com/aramis-lab/clinica/pull/1609))
+- [Pipelines] Support SPM25 for **Stat-Volume** (PR[#1626](https://github.com/aramis-lab/clinica/pull/1626))
+- [Converters] GENFI-to-bids : allow for more mandatory clinical data (PR[#1641](https://github.com/aramis-lab/clinica/pull/1641))
+- Python 3.13 is officially supported (PR[#1643](https://github.com/aramis-lab/clinica/pull/1643))
+
+### Deleted
+- [Pipelines] Dropping support for SPM + MATLAB set-up (now only standalone) (PR[#1624](https://github.com/aramis-lab/clinica/pull/1624))
+- Python 3.9 is not supported anymore (PR[#1643](https://github.com/aramis-lab/clinica/pull/1643))
+
 ## Clinica 0.10.1
 
 ### Fixed

@@ -16,6 +16,7 @@ def convert_flair(
     subjects: Iterable[str],
     force_new_extraction: bool = False,
     n_procs: int = 1,
+    **kwargs,
 ):
     """Convert FLAIR images of ADNI into BIDS format.
 
@@ -47,7 +48,8 @@ def convert_flair(
     """
     from clinica.utils.stream import cprint
 
-    from .._utils import ADNIModalityConverter, paths_to_bids
+    from .._modality import ADNIModalityConverter
+    from .._utils import paths_to_bids
 
     cprint(
         f"Calculating paths of {ADNIModalityConverter.FLAIR} images. Output will be stored in {conversion_dir}.",
@@ -100,11 +102,13 @@ def _compute_flair_paths(
     from ._image_path_utils import find_image_path
     from ._visits_utils import visits_to_timepoints
 
-    flair_df = _initialize_flair_df()
     flair_dfs_list = []
     # Loading needed .csv files
     adni_merge = load_clinical_csv(csv_dir, "ADNIMERGE")
-    mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15")
+    mayo_mri_qc = load_clinical_csv(
+        csv_dir, "MAYOADIRL_MRI_IMAGEQC_12_08_15"
+    )  # TODO : remove with v>0.11
+    # mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15") # PR 1627
     mri_list = load_clinical_csv(csv_dir, "MRILIST")
 
     mayo_mri_qc = mayo_mri_qc[mayo_mri_qc.series_type == "AFL"]
@@ -137,6 +141,8 @@ def _compute_flair_paths(
             if flair is not None:
                 row_to_append = pd.DataFrame(flair, index=["i"])
                 flair_dfs_list.append(row_to_append)
+
+    flair_df = pd.DataFrame()
     if flair_dfs_list:
         flair_df = pd.concat(flair_dfs_list, ignore_index=True)
 
@@ -155,23 +161,6 @@ def _compute_flair_paths(
     images.to_csv(conversion_dir / "flair_paths.tsv", sep="\t", index=False)
 
     return images
-
-
-def _initialize_flair_df() -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            "Subject_ID",
-            "VISCODE",
-            "Visit",
-            "Sequence",
-            "Scan_Date",
-            "Study_ID",
-            "Series_ID",
-            "Image_ID",
-            "Field_Strength",
-            "Scanner",
-        ]
-    )
 
 
 def _get_known_conversion_errors() -> Iterable[tuple[str, str]]:
