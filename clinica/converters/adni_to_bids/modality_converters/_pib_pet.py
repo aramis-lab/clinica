@@ -5,8 +5,10 @@ from typing import Iterable
 
 import pandas as pd
 
-from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
-from ._pet_utils import ADNITracer, define_pet_processing_step_with_tracer
+from clinica.converters.adni_to_bids._modality import (
+    ADNIModalityConverter,
+    ADNIPETPreprocessingStep,
+)
 
 __all__ = ["convert_pib_pet"]
 
@@ -110,6 +112,10 @@ def _compute_pib_pet_paths(
     conversion_dir : Path
         The path to the TSV files including the paths to original images.
 
+    pet_preprocessing_step : ADNIPETPreprocessingStep, optional
+        ADNI PET preprocessing stage to select.
+        Default: ADNIPETPreprocessingStep.STEP4_8MM.
+
     Returns
     -------
     images : pd.DataFrame
@@ -119,7 +125,12 @@ def _compute_pib_pet_paths(
     from clinica.utils.pet import Tracer
 
     from ._image_path_utils import find_image_path
-    from ._pet_utils import get_images_pet, load_all_images_metadata
+    from ._mri_utils import load_all_images_metadata
+    from ._pet_utils import (
+        ADNITracer,
+        define_pet_processing_step_with_tracer,
+        get_images_pet,
+    )
 
     pet_pib_dfs_list = []
     pet_pib_df = pd.DataFrame(columns=_get_pib_pet_columns())
@@ -160,9 +171,11 @@ def _compute_pib_pet_paths(
             )
         ]
         pet_pib_df.drop(error_ind, inplace=True)
-    images = find_image_path(pet_pib_df, source_dir, modality="PIB")
+
+    tracer = Tracer.PIB.value
+    images = find_image_path(pet_pib_df, source_dir, modality=tracer)
     images.to_csv(
-        conversion_dir / f"{Tracer.PIB.value}_pet_paths.tsv",
+        conversion_dir / f"{tracer}_pet_paths.tsv",
         sep="\t",
         index=False,
     )

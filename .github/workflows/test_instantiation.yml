@@ -19,7 +19,7 @@ jobs:
 #      - self-hosted
 #      - macOS
 #    steps:
-#      - uses: actions/checkout@v6
+#      - uses: actions/checkout@v7
 #      - name: Run instantiation tests
 #        run: |
 #          make env.conda
@@ -43,14 +43,14 @@ jobs:
       - Linux
       - test-runner
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Run instantiation tests
         run: |
           make env.conda
           source /builds/miniconda/etc/profile.d/conda.sh
           conda activate "${{ github.workspace }}"/env
           source /usr/local/Modules/init/profile.sh
-          module load clinica_standalone.all
+          module load clinica.all
           make install
           cd test
           poetry run pytest --verbose \

@@ -10,6 +10,12 @@ from ._pet_utils import ADNITracer, define_pet_processing_step_with_tracer
 
 __all__ = ["convert_tau_pet"]
 
+from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
+    ADNITracer,
+)
+
+from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
+
 
 def convert_tau_pet(
     source_dir: Path,
@@ -110,6 +116,10 @@ def _compute_tau_pet_paths(
     conversion_dir : Path
         The path to the TSV files including the paths to original images.
 
+    pet_preprocessing_step : ADNIPETPreprocessingStep, optional
+        ADNI PET Preprocessing Step to search PET scans with for all PET modalities
+        Default : ADNIPETPreprocessingStep.STEP2
+
     Returns
     -------
     pd.DataFrame :
@@ -119,7 +129,11 @@ def _compute_tau_pet_paths(
     from clinica.utils.pet import Tracer
 
     from ._image_path_utils import find_image_path
-    from ._pet_utils import get_images_pet, load_all_images_metadata
+    from ._pet_utils import (
+        define_pet_processing_step_with_tracer,
+        get_images_pet,
+        load_all_images_metadata,
+    )
 
     pet_tau_df = pd.DataFrame(columns=_get_tau_pet_df_columns())
     pet_tau_dfs_list = []
@@ -164,7 +178,8 @@ def _compute_tau_pet_paths(
         pet_tau_df.drop(error_ind, inplace=True)
 
     # Checking for images paths in filesystem
-    images = find_image_path(pet_tau_df, source_dir, "TAU")
+    tracer = Tracer.AV1451.value
+    images = find_image_path(pet_tau_df, source_dir, tracer)
     images.to_csv(
         conversion_dir / f"{Tracer.AV1451.value}_pet_paths.tsv",
         sep="\t",

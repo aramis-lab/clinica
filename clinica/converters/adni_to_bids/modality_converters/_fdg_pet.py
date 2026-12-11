@@ -1,6 +1,5 @@
 """Module for converting FDG PET of ADNI."""
 
-from enum import Enum
 from functools import partial
 from os import PathLike
 from pathlib import Path
@@ -14,6 +13,10 @@ __all__ = [
     "convert_fdg_pet",
 ]
 
+from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
+    ADNITracer,
+)
+
 
 def convert_fdg_pet(
     source_dir: Path,
@@ -25,6 +28,38 @@ def convert_fdg_pet(
     n_procs: int = 1,
     pet_preprocessing_step: int = None,
 ):
+    """Convert FDG PET images of ADNI into BIDS format.
+
+    Parameters
+    ----------
+    source_dir : PathLike
+        Path to the ADNI directory.
+
+    csv_dir : PathLike
+        Path to the clinical data directory.
+
+    destination_dir : PathLike
+        Path to the destination BIDS directory.
+
+    conversion_dir : PathLike
+        Path to the TSV files including the paths to original images.
+
+    pet_preprocessing_step : ADNIPETPreprocessingStep, optional
+        ADNI PET preprocessing stage to select.
+        Default: ADNIPETPreprocessingStep.STEP4_8MM.
+
+    subjects : List of str, optional
+        List of subjects.
+
+    force_new_extraction : bool
+        If True, pre-existing images in the BIDS directory
+        will be erased and extracted again.
+
+    n_procs : int, optional
+        The requested number of processes.
+        If specified, it should be between 1 and the number of available CPUs.
+        Default=1.
+    """
     from clinica.utils.stream import cprint
 
     from .._utils import paths_to_bids
@@ -57,7 +92,7 @@ def _compute_fdg_pet_paths(
     csv_dir: Path,
     subjects: Iterable[str],
     conversion_dir: Path,
-    preprocessing_step: ADNIPETPreprocessingStep,
+    pet_preprocessing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP4_8MM,
 ) -> pd.DataFrame:
     """Compute the paths to the FDG PET images and store them in a TSV file.
 
@@ -80,7 +115,7 @@ def _compute_fdg_pet_paths(
     conversion_dir : PathLike
         Path to the TSV files including the paths to original images.
 
-    preprocessing_step : PreprocessingStep
+    pet_preprocessing_step : PreprocessingStep
         ADNI processing step, is an int between 0 and 5.
 
     Returns
@@ -92,10 +127,11 @@ def _compute_fdg_pet_paths(
 
     from ._image_path_utils import find_image_path
 
-    pet_fdg_df = _get_pet_fdg_df(csv_dir, subjects, preprocessing_step)
-    images = find_image_path(pet_fdg_df, source_dir, "FDG")
+    tracer = Tracer.FDG.value
+    pet_fdg_df = _get_pet_fdg_df(csv_dir, subjects, pet_preprocessing_step)
+    images = find_image_path(pet_fdg_df, source_dir, tracer)
     images.to_csv(
-        conversion_dir / f"{Tracer.FDG.value}_pet_paths.tsv",
+        conversion_dir / f"{tracer}_pet_paths.tsv",
         sep="\t",
         index=False,
     )
@@ -104,7 +140,9 @@ def _compute_fdg_pet_paths(
 
 
 def _get_pet_fdg_df(
-    csv_dir: Path, subjects: Iterable[str], preprocessing_step: ADNIPETPreprocessingStep
+    csv_dir: Path,
+    subjects: Iterable[str],
+    pet_preprocessing_step: ADNIPETPreprocessingStep,
 ) -> pd.DataFrame:
     """Build a DataFrame for the PET FDG images for the provided list of subjects."""
     dfs = []
@@ -113,7 +151,7 @@ def _get_pet_fdg_df(
             _get_images_pet_for_subject(
                 csv_dir,
                 subject,
-                preprocessing_step,
+                pet_preprocessing_step,
             )
         )
     if len(dfs) == 0:
@@ -166,10 +204,14 @@ _get_qc_adni_3_df = partial(
 def _get_images_pet_for_subject(
     csv_dir: Path,
     subject: str,
-    preprocessing_step: ADNIPETPreprocessingStep,
+    pet_preprocessing_step: ADNIPETPreprocessingStep,
 ) -> List[pd.DataFrame]:
     """Filter the PET images' QC dataframes for the given subject."""
-    from ._pet_utils import get_images_pet, load_all_images_metadata
+    from ._mri_utils import load_all_images_metadata
+    from ._pet_utils import (
+        define_pet_processing_step_with_tracer,
+        get_images_pet,
+    )
 
     pet_qc_df, pet_qc_adni_3_df = _get_pet_qc_df(csv_dir), _get_qc_adni_3_df(csv_dir)
 
@@ -190,7 +232,11 @@ def _get_images_pet_for_subject(
         subject_pet_metadata,
         _get_pet_fdg_columns(),
         "FDG-PET",
-        [preprocessing_step.value],
+        [
+            define_pet_processing_step_with_tracer(
+                ADNITracer.FDG, pet_preprocessing_step
+            )
+        ],
     )
 
 

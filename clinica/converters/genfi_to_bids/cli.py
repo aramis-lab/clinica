@@ -10,16 +10,23 @@ clinical_data_directory = click.option(
     "--clinical-data-dir",
     "clinical_data_directory",
     type=click.Path(exists=True, file_okay=False, resolve_path=True),
-    help="Path to the clinical data directory",
+    help="Path to the clinical data directory.",
 )
 
-gif = click.option("-gif", is_flag=True, help="Add values from gif to session.tsv")
-clinical_data_tsv = click.option(
+gif = click.option("-gif", is_flag=True, help="Add values from gif to session.tsv.")
+
+full = click.option(
+    "-full",
+    is_flag=True,
+    help="Add all clinical data (mandatory + optional) to sessions.tsv.",
+)
+
+clinical_data_txt = click.option(
     "-cdt",
-    "--clinical-data-tsv",
-    "clinical_data_tsv",
+    "--clinical-data-txt",
+    "clinical_data_txt",
     type=click.Path(exists=True, file_okay=True, resolve_path=True),
-    help="Path to a tsv file containing additional clinical data you want to have in the BIDS output.",
+    help="Path to a txt file containing additional clinical data you want to have in the BIDS output.",
 )
 
 
@@ -28,13 +35,15 @@ clinical_data_tsv = click.option(
 @cli_param.bids_directory
 @clinical_data_directory
 @gif
-@clinical_data_tsv
+@full
+@clinical_data_txt
 def cli(
     dataset_directory: PathLike,
     bids_directory: PathLike,
     clinical_data_directory: Optional[PathLike] = None,
-    clinical_data_tsv: Optional[PathLike] = None,
     gif: Optional[bool] = False,
+    full: Optional[bool] = False,
+    clinical_data_txt: Optional[PathLike] = None,
 ) -> None:
     """GENFI to BIDS converter.
 
@@ -48,7 +57,8 @@ def cli(
         bids_directory,
         clinical_data_directory,
         gif=gif,
-        path_to_clinical_tsv=clinical_data_tsv,
+        full=full,
+        path_to_clinical_txt=clinical_data_txt,
     )
 
 

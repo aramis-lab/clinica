@@ -5,8 +5,11 @@ from typing import Iterable
 
 import pandas as pd
 
+from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
+    ADNITracer,
+)
+
 from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
-from ._pet_utils import ADNITracer, define_pet_processing_step_with_tracer
 
 __all__ = ["convert_av45_fbb_pet"]
 
@@ -105,6 +108,10 @@ def _compute_av45_fbb_pet_paths(
     conversion_dir : Path
         The path to the TSV files including the paths to original images.
 
+    pet_preprocessing_step : ADNIPETPreprocessingStep, optional
+        ADNI PET preprocessing stage to select.
+        Default: ADNIPETPreprocessingStep.STEP4_6MM.
+
     Returns
     -------
     images : pd.DataFrame
@@ -113,7 +120,11 @@ def _compute_av45_fbb_pet_paths(
     from clinica.converters._utils import load_clinical_csv
 
     from ._image_path_utils import find_image_path
-    from ._pet_utils import get_images_pet, load_all_images_metadata
+    from ._mri_utils import load_all_images_metadata
+    from ._pet_utils import (
+        define_pet_processing_step_with_tracer,
+        get_images_pet,
+    )
 
     pet_amyloid_col = [
         "Phase",
@@ -153,8 +164,12 @@ def _compute_av45_fbb_pet_paths(
             [av45_qc_subj, amy_qc_subj], axis=0, ignore_index=True, sort=False
         )
         sequences_preprocessing_step = [
-            define_pet_processing_step_with_tracer(tracer, pet_preprocessing_step)
-            for tracer in (ADNITracer.AV45, ADNITracer.FBB)
+            define_pet_processing_step_with_tracer(
+                ADNITracer.AV45, pet_preprocessing_step
+            ),
+            define_pet_processing_step_with_tracer(
+                ADNITracer.FBB, pet_preprocessing_step
+            ),
         ]
         subj_dfs_list = get_images_pet(
             subject,

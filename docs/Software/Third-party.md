@@ -1,7 +1,5 @@
 <!-- markdownlint-disable MD046 -->
 
---8<-- "snippets/spm_banner.md"
-
 # Third-party software
 
 ## Environment variables set-up
@@ -65,20 +63,19 @@ Specific dependencies are described in the table below (1) :
 
 <div markdown="1" class="third_party_table">
 
-|                     | ANTs | Convert3D | FreeSurfer | FSL | ITK | Matlab | MRtrix3 | PETPVC | SPM |
-|:-------------------:|:----:|:---------:|:----------:|:---:|:---:|:------:|:-------:|:------:|:---:|
-|    Anat > Linear    |  ✓∘  |           |            |     |     |        |         |        |     |
-|    Anat > Volume    |      |           |            |     |     |   ✓    |         |        |  ✓  |
-|  Anat > FreeSurfer  |      |           |     ✓      |     |     |        |         |        |     |
-| DWI > Preprocessing |  ✓   |     ✓     |            |  ✓  |     |        |    ✓    |        |     |
-|      DWI > DTI      |  ✓   |           |            |  ✓  |     |        |    ✓    |        |     |
-|  DWI > Connectome   |      |           |     ✓      |  ✓  |     |        |    ✓    |        |     |
-|    PET > Linear     |  ✓   |           |            |     |     |        |         |        |     |
-|    PET > Surface    |      |           |     ✓      |  ✓  | ✓⟡  |   ✓    |         |   ✓⟡   |  ✓  |
-|    PET > Volume     |      |           |            |     | ✓⟡  |   ✓    |         |   ✓⟡   |  ✓  |
-|   Stats > Surface   |      |           |     ✓      |     |     |        |         |        |     |
-|   Stats > Volume    |      |           |            |     |     |   ✓    |         |        |  ✓  |
-
+|                     | ANTs  | Convert3D | FreeSurfer |  FSL   |        MRtrix3        | ITK + PETPVC | SPM |
+|:-------------------:|:-----:|:---------:|:----------:|:------:|:---------------------:|:------------:|:---:|
+|    Anat > Linear    |  ✓∘   |           |            |        |                       |              |     |
+|    Anat > Volume    |       |           |            |        |                       |              |  ✓  |
+|  Anat > FreeSurfer  |       |           |     ✓      |        |                       |              |     |
+| DWI > Preprocessing |   ✓   |     ✓     |            |   ✓    |           ✓           |              |     |
+|      DWI > DTI      |   ✓   |           |            |   ✓    |           ✓           |              |     |
+|  DWI > Connectome   |       |           |     ✓      |   ✓    |           ✓           |              |     |
+|    PET > Linear     |   ✓   |           |            |        |                       |              |     |
+|    PET > Surface    |       |           |     ✓      |        |                       |      ✓⟡      |  ✓  |
+|    PET > Volume     |       |           |            |        |                       |      ✓⟡      |  ✓  |
+|   Stats > Surface   |       |           |     ✓      |        |                       |              |     |
+|   Stats > Volume    |       |           |            |        |                       |              |  ✓  |
 </div>
 
 - *✓∘ : for anatomical linear pipelines there is also the possibility to use ANTsPy instead of ANTs since Clinica `v0.9.0`* 
@@ -114,8 +111,12 @@ ___
 You can find more details about `Convert3D` on their [website](http://www.itksnap.org/pmwiki/pmwiki.php?n=Convert3D.Convert3D). There are
 two options to install it :
 
-- [Use pre-built binaries](http://www.itksnap.org/pmwiki/pmwiki.php?n=Downloads.C3D).
-- [Use the official conda package](https://anaconda.org/conda-forge/convert3d).
+=== "Linux / MacOS (Intell)"
+    - [Use pre-built binaries](http://www.itksnap.org/pmwiki/pmwiki.php?n=Downloads.C3D).
+    - [Use the official conda package](https://anaconda.org/conda-forge/convert3d).
+
+=== "MacOS (ARM)"
+    [Use pre-built binaries](http://www.itksnap.org/pmwiki/pmwiki.php?n=Downloads.C3D).
 
 ___
 
@@ -168,9 +169,25 @@ We recommend installing [**FSL 6.0**](https://fsl.fmrib.ox.ac.uk/).
 
 ___
 
-### ITK
+### PETPVC + ITK
 
-You can find more details about `ITK` on their [website](https://itk.org/). To install it :
+In clinica `PETPVC` (more info on their [github](https://github.com/UCL/PETPVC)) and `ITK` (more info on their
+[website](https://itk.org/)) are used together for pet partial volume correction.
+
+!!! tip "Recommended downloading option"
+    The easiest way to get PETPVC would be to use the official conda package. Then, you don't need to perform any additional
+    steps to download ITK since it will be included in it.
+
+You have basically three options to download PETPVC :
+
+- :star: [Use the official conda package](https://anaconda.org/conda-forge/petpvc).
+- Use pre-built binaries, available [here](https://github.com/UCL/PETPVC/releases).
+- [Build from source](https://github.com/UCL/PETPVC?tab=readme-ov-file#installation-from-source-instructions).
+
+!!! tip
+    If building from source, do not forget to compile in **RELEASE** mode, otherwise, partial volume correction will be very slow.
+
+If the option you chose for PETPVC does not include ITK, you also need to install it : 
 
 === "Linux"
     Follow the instructions on the [ITK blog](https://blog.kitware.com/itk-packages-in-linux-distributions/).
@@ -185,7 +202,7 @@ ___
 You can find more details about `MRtrix3` on their [website](http://www.mrtrix.org), including
 official instructions for [downloading](https://www.mrtrix.org/download/).
 
-=== "Linux"
+=== "Linux / MacOS (Intell)"
     You have basically two options:
 
     - [Use the official conda package](https://www.mrtrix.org/download/linux-anaconda/).
@@ -194,100 +211,23 @@ official instructions for [downloading](https://www.mrtrix.org/download/).
     !!! tip
         Note that using the conda package should be easier in most cases.
 
-=== "MacOS"
+=== "MacOS (ARM)"
 
-    - [Use the official conda package](https://www.mrtrix.org/download/macos-anaconda/).
     - [Use the MacOS pre-compiled application package installer](https://www.mrtrix.org/download/macos-application/).
     - [Use the Homebrew formula](https://github.com/MRtrix3/homebrew-mrtrix3) (although large dependencies such as `XCode` and `Qt5` are required).
 
 ___
 
-### Matlab
+### SPM Standalone
 
-You can find more details about `Matlab` on their [website](https://fr.mathworks.com/products/matlab/).
+!!! danger "Set-up MATLAB + SPM"
+    Clinica now only supports SPM standalone, which functions without MATLAB.
 
-!!! warning
-    Note that using `Matlab` requires having a **valid license** which might be available through your university or institution.
+To use SPM standalone, you will need to install two things:
 
-Make sure to have the following environment variables defined:
-
-```{ .bash .copy }
-export MATLAB_HOME="/path/to/your/matlab/bin/"
-export PATH=${MATLAB_HOME}:${PATH}
-export MATLABCMD="${MATLAB_HOME}/matlab"
-```
-
-___
-
-### PETPVC
-
-You can find more details about `PETPVC` on their [website](https://github.com/UCL/PETPVC),
-including official instructions for downloading on their [Github](https://github.com/UCL/PETPVC).
-
-You have basically three options:
-
-- Use pre-built binaries, available [here](https://github.com/UCL/PETPVC/releases).
-- [Use the official conda package](https://anaconda.org/conda-forge/petpvc).
-- [Build from source](https://github.com/UCL/PETPVC?tab=readme-ov-file#installation-from-source-instructions).
-
-!!! tip
-    If building from source, do not forget to compile in **RELEASE** mode, otherwise, partial volume correction will be very slow.
-
-___
-
-### SPM12
-
-!!! warning "SPM12 and Matlab"
-    Note that `SPM12` works with [Matlab](#matlab) such that Clinica pipelines which require `SPM12`, will also need a `Matlab` installation.
-    If you cannot install `Matlab`, you can install [SPM standalone](#spm12-standalone).
-
-You can find more details about `SPM12` on their [website](http://www.fil.ion.ucl.ac.uk/spm/). To install it :
-
-=== "Linux"
-    Download the latest version [here](http://www.fil.ion.ucl.ac.uk/spm/download/restricted/eldorado/spm12.zip) and follow the instructions on the [SPM wiki](https://en.wikibooks.org/wiki/SPM/Installation_on_64bit_Linux).
-
-=== "MacOS"
-    Download the latest version [here](http://www.fil.ion.ucl.ac.uk/spm/download/restricted/eldorado/spm12.zip) and follow the instructions on the [SPM wiki](https://en.wikibooks.org/wiki/SPM/Installation_on_64bit_Mac_OS_(Intel)).
-
-    ??? warning "MacOS Big Sur"
-        For systems running on MacOS Big Sur, a [development version of SPM12](https://www.fil.ion.ucl.ac.uk/spm/download/restricted/utopia/dev/) as well as a more recent release of the MCR (minimum 2019a) are required.
-
-Then :
-
-1. Make sure to have the following environment variable defined:
-    ```{ .bash .copy }
-    export SPM_HOME="/path/to/your/spm12"
-    ```
-
-   2. You must also add `SPM` to the `MATLAB` path variable if you installed it as a toolbox.
-      - First, verify a `startup.m` file exists in your *initial working folder*, by default `~/Documents/MATLAB` (see [here](https://fr.mathworks.com/help/matlab/ref/startup.html) for more details). 
-        If the file does not exist, you can create it.
-      - Then, type inside:
-       ```matlab
-       addpath('/path/to/your/spm12');
-       ```
-       **OR**, assuming the `$SPM_HOME` environment variable is set in your `~/.bashrc` file :
-       ```matlab
-       [~, spmhome] = system('source ~/.bashrc > /dev/null; echo $SPM_HOME;');
-       spmhome = strsplit(spmhome,'\n');
-       addpath(spmhome{end-1});
-       ```
-
-    !!! warning
-        `zsh` shell users will have to replace `~/.bashrc` by `~/.zshrc`.
-
-___
-
-### SPM12 standalone
-
-If you want to install `SPM12` without installing [Matlab](#matlab), you will need to install two things:
-
-- The Matlab runtime (often abbreviated into MCR), for which no license is required.
+- The Matlab Runtime (often abbreviated into MCR), for which no license is required.
 - The SPM standalone itself.
 
-!!! danger "Which version to use ?"
-    SPM has recently released a version `SPM25` on Github for which the installation is described [here](https://www.fil.ion.ucl.ac.uk/spm/docs/installation/standalone/).
-    Clinica does support this version for both `t1-volume` and `pet-volume`
 
 !!! tip "Verify your environment variables"
     If you followed the installation instructions, you should have set the environment variable `$LD_LIBRARY_PATH` on Linux, or `$DYLD_LIBRARY_PATH` on MacOS.
@@ -297,11 +237,9 @@ In addition, you need to define the following environment variables:
 ```bash
 export MCR_HOME="/path/to/your/MCR/"
 export SPMSTANDALONE_HOME="/path/to/your/spmstandalone/home/"
-export SPM_HOME="/path/to/your/spmstandalone/home/"
 ```
 
-!!! tip "Which paths to use ?"
-    - `SPM_HOME` is not actually used with this set-up but it still needs to be defined
+!!! tip "What are these paths ?"
     - `SPMSTANDALONE_HOME` should indicate the directory containing the `run_spmxx.sh` file.
     - `MCR_HOME` should indicate the directory containing the `bin`, `runtime`... folders
 
@@ -321,6 +259,3 @@ eval "$(register-python-argcomplete clinica)"
     bashcompinit
     source ~/.bash_completion.d/python-argcomplete.sh
     ```
-
-
---8<-- "snippets/known_issues.md:matlab"

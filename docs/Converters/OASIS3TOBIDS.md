@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD046 -->
 # `oasis3-to-bids` – Conversion of the Open Access Series of Imaging Studies (OASIS-3) to BIDS
 
-!!! quote "Description reproduced from the [OASIS' webpage](https://sites.wustl.edu/oasisbrains/)"
+??? quote "Description reproduced from the [OASIS' webpage](https://sites.wustl.edu/oasisbrains/)"
     The Open Access Series of Imaging Studies (OASIS) is a project aimed at making MRI data sets of the brain freely available to the scientific community.
     By compiling and freely distributing MRI data sets, we hope to facilitate future discoveries in basic and clinical neuroscience.
     OASIS is made available by the Washington University Alzheimer’s Disease Research Center, Dr. Randy Buckner at the Howard Hughes Medical Institute (HHMI) at Harvard University, the Neuroinformatics Research Group (NRG) at Washington University School of Medicine, and the Biomedical Informatics Research Network (BIRN).
@@ -25,94 +25,99 @@ If you installed the core of Clinica, this converter needs no further dependenci
 
 ## Downloading OASIS-3
 
-### Clinical data
-
 The OASIS-3 to BIDS converter requires the user to have downloaded the OASIS-3 (also called *Longitudinal Neuroimaging, Clinical, and Cognitive Dataset for Normal Aging and Alzheimer’s Disease*) imaging and clinical data.
 
-To do so, visit the [OASIS website](https://sites.wustl.edu/oasisbrains/), click on `DATASETS` then `OASIS-3`. For the first access, you have to scroll down to click on `Apply To Access OASIS Data` in the bottom of the next "Data Use Agreement" section and follow the procedure. Then, you can download the data via XNAT (if you click on `Browse Data`).
+Either follow the official guidelines by OASIS or the following ones.
 
-The data needs to be formatted before downloading by following the step-by-step procedure below.
+Visit the [OASIS website](https://sites.wustl.edu/oasisbrains/), click on 
+`DATASETS` then `OASIS-3`. For the first access, you have to scroll down to click on 
+`Apply To Access OASIS Data` in the bottom of the next "Data Use Agreement" section 
+and follow the procedure. Then, you can download the data via the OASIS3 project 
+repository in NITRC.
 
-1. From the menu on the right of the "Subjects" data table, click on the "Edit Columns" option.
 
-![](../img/OASIS3_download/edit_columns.png)
+### Regular OASIS3 data
 
-2. Select "Education (Subject)" from the "Available Fields".
-
-![](../img/OASIS3_download/select_education.png)
-
-3. Click on the arrow to send it to the left, to "Current Fields".
-
-![](../img/OASIS3_download/add_education.png)
-
-4. From the menu on the right of the data table, load the "MR sessions" table.
-
-![](../img/OASIS3_download/add_mr_sessions.png)
-
-5. From the menu on the right of the loaded "MR Sessions" data table, click on the "Edit Columns" option, select "Age (MR Sessions)" from the "Available Fields" and click on the arrow to send it to the left, to "Current Fields".
-
-![](../img/OASIS3_download/add_age.png)
-
-6. Select "Age (MR Sessions)" from the "Current Fields" and click on the arrow to send it to the right, to "Available Fields".
-
-![](../img/OASIS3_download/remove_age.png)
-
-7. Check that the Age column in the "MR Sessions" table contains decimal values and not integers.
-
-![](../img/OASIS3_download/check_age.png)
-
-8. From the menu, load the table "ADRC Clinical Data" as well as "PETs" and "PUPs".
-
-9. In the options, export a "Spreadsheet" of the five tables "Subjects, "MR Sessions", "ADRC Clinical Data", "PETs" and "PUPs".
-
-10. Put the spreadsheets in a folder.
-
-11. 
-
-!!! note
-    You do not have to modify the original folder name before using the converter.
-
-!!! warning
-    We do not currently support the conversion of OASIS-2.
-    
-### Imaging data
-
-To download the images of the OASIS-3 dataset:
-
-1. From the page on which you were to download the clinical date, click on "Download Images" button. You will have a download interface with different options, such as shown below.
+Access the [XNAT Imaging Download](https://www.nitrc.org/ir/app/action/ProjectDownloadAction/project/OASIS3) page after logging in with your OASIS3-accepted NITRC account. You will find a download interface with different options, such as shown below.
 
 <img width="959" alt="Screenshot 2021-07-15 at 10 48 45" src="https://user-images.githubusercontent.com/85217698/125761542-bfcfb824-af4f-4e0d-b597-510418986313.png">
 
-2. In the "Select Sessions" part, select the sessions you want to work with.
- 
-3. For the "Select Image Data" part:
+1. **Select Sessions** : select the sessions you want to work with. 
 
-    a. For the "Scan Format" select *both* BIDS and NIFTI. Otherwise, you will be missing data.
-    
-    b. For the "Scan Types", select only the modalities you desire. Do note that if it is not amongst the modality handled by this converter, it will not be converted.
-    
-    c. For the "Additional Resources", select BIDS.
-    
-    d. For the "Assessments", do not select anything.
+    !!! danger ""
+        **MAKE SURE TO SELECT THE ``OASIS3_data_files`` SESSION, WHICH CONTAINS THE CLINICAL 
+        DATA NECESSARY FOR THE CONVERSION.**
 
-    e. For the "Download Data", select "Simplify downloaded archive structure" and not the other options.
+2. **Select Image Data** :
+
+    a. _Scan Format_ : select *both* BIDS and NIFTI. Otherwise, you will be missing data.
     
-4. Click submit to download. We advise that you use the XNAT Desktop Client which will be more efficient than download through your web browser.
+    b. _Scan Types_ : select only the modalities you desire. Do note that if it is not amongst the modality handled by this converter, it will not be converted.
+    
+    c. _Additional Resources_ : select BIDS.
+    
+    d. _Assessments_ : do not select anything.
+
+3. **Download Data** :
+
+    a. :warning: select "**Simplify downloaded archive structure**" and **not** the other options.
+
+    b. Use the XNAT Desktop Client if you can to be more efficient than downloading through the web browser.
+
+    c. Click "Submit" to download. 
+
+4. After download completion, ensure that the ``OASIS3_data_files`` files are in a separate directory which will be your ``CLINICAL_DATA_DIRECTORY``.
+
+    !!! tip 
+        You do not have to modify the original folder name before using the converter.
+
+!!! warning "ADRC Clinical Data"
+    In previous versions of clinica (<`v0.12.0`) we used the "ADRC" metadata file which contained slightly different values
+    for the Age at Entry parameter. This might explain slight differences in your results if you try to compare a OASIS3 dataset metadata based
+    on age then versus now.
+
+
+### TAU PET Imaging
+Historically, the Tau PET scans for the OASIS3 longitudinal belonged to a different 
+project, which required additional data request. Nowadays, data usage is granted 
+together with the regular OASIS3 project.
+
+To download Tau PET scans, one must follow the same steps described above (no need 
+to re-download the ``OASIS3_data_files``), on the [OASIS3_AV1451](https://www.nitrc.org/ir/app/action/ProjectDownloadAction/project/OASIS3_AV1451) 
+and [OASIS3_AV1451L]() download pages.
+
+You can access the Tau PET projects directly from the OASIS3 Imaging download window 
+by clicking one of the highlighted elements in the following screenshot:
+![OASIS3_TAU.PNG](../img/OASIS3_download/OASIS3_TAU.PNG)
+
+There, click on ``Download Images``
+![OASIS3_download.PNG](../img/OASIS3_download/OASIS3_download.PNG)
+
+And repeat steps 1 to 4.
+
 
 ## Supported modalities
 
-Please note that this converter currently processes the clinical data and the following modalities : 
-- T1W
-- T2star
-- Flair
-- DWI
-- [PET](../glossary.md#pet) 
+Please note that the converter currently processes the clinical data and the following modalities : 
+T1W / T2star / Flair / DWI / fMRI / [PET](../glossary.md#pet) : FDG, PIB, TAU
 
 Support for additional modalities may be implemented later.
 
 For participants with multiple T1-weighted images available, the average of the motion-corrected co-registered individual images resampled to 1-mm isotropic resolution is given priority.
 
 ## Using the converter
+
+!!! warning "Check image orientation"
+    Some OASIS-3 images may have missing spatial orientation metadata. Check the
+    `qform_code` and `sform_code` fields in the NIfTI header. A value of `0`
+    means that the corresponding transform is not defined. If both codes are
+    `0`, NiBabel uses a fallback affine rather than a qform or sform transform.
+    See the [NiBabel documentation](
+        https://nipy.org/nibabel/nifti_images.html#the-nifti-affines).
+
+    The converter copies the image files into BIDS. Check their orientation and
+    alignment before using them in downstream pipelines; conversion does not
+    establish missing orientation information.
 
 The converter can be run with the following command line:
 
@@ -178,6 +183,10 @@ where:
 
     !!! example
         If the original subject ID is `OAS30001`, since the numerical ID is `0001`, the final BIDS ID will be `sub-OASIS30001`.
+
+
+--8<-- "snippets/converters_options.md"
+
 
 ## Citing this converter in your paper
 

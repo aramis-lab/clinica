@@ -16,6 +16,7 @@ def convert_flair(
     subjects: Iterable[str],
     force_new_extraction: bool = False,
     n_procs: int = 1,
+    **kwargs,
 ):
     """Convert FLAIR images of ADNI into BIDS format.
 
@@ -47,7 +48,8 @@ def convert_flair(
     """
     from clinica.utils.stream import cprint
 
-    from .._utils import ADNIModalityConverter, paths_to_bids
+    from .._modality import ADNIModalityConverter
+    from .._utils import paths_to_bids
 
     cprint(
         f"Calculating paths of {ADNIModalityConverter.FLAIR} images. Output will be stored in {conversion_dir}.",
@@ -100,7 +102,6 @@ def _compute_flair_paths(
     from ._image_path_utils import find_image_path
     from ._mri_utils import load_all_images_metadata
 
-    flair_df = _initialize_flair_df()
     flair_dfs_list = []
     # Loading needed .csv files
     mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15")
@@ -135,6 +136,8 @@ def _compute_flair_paths(
             if flair is not None:
                 row_to_append = pd.DataFrame(flair, index=["i"])
                 flair_dfs_list.append(row_to_append)
+
+    flair_df = _initialize_flair_df()
     if flair_dfs_list:
         flair_df = pd.concat(flair_dfs_list, ignore_index=True)
 
@@ -157,7 +160,7 @@ def _compute_flair_paths(
 
 def _initialize_flair_df() -> pd.DataFrame:
     return pd.DataFrame(
-        [
+        columns=[
             "Subject_ID",
             "VISCODE",
             "Sequence",
@@ -166,7 +169,6 @@ def _initialize_flair_df() -> pd.DataFrame:
             "Series_ID",
             "Image_ID",
             "Field_Strength",
-            "Scanner",
         ]
     )
 
@@ -218,8 +220,8 @@ def _select_flair_image(
     timepoint : str
         The visit code.
 
-    visit_all_images : list
-        A list of images metadata.
+    visit_all_images : pd.DataFrame,
+        A dataframe of images metadata based on visit.
 
     mri_qc_subj : pd.DataFrame
         A Dataframe containing list of QC of scans for the subject.

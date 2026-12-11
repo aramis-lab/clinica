@@ -1,13 +1,20 @@
 from enum import Enum
-from pathlib import Path
 
 import pandas as pd
 
+from clinica.converters.adni_to_bids._modality import (
+    ADNIPETPreprocessingStep,
+)
 from clinica.utils.stream import cprint
 
-from .._modality import ADNIPETPreprocessingStep
+from ._mri_utils import load_all_images_metadata
 
-__all__ = ["load_all_images_metadata", "get_images_pet"]
+__all__ = [
+    "load_all_images_metadata",
+    "get_images_pet",
+    "ADNITracer",
+    "define_pet_processing_step_with_tracer",
+]
 
 
 class ADNITracer(str, Enum):
@@ -26,28 +33,6 @@ def define_pet_processing_step_with_tracer(
     if tracer == ADNITracer.FDG:
         return step.value
     return f"{tracer.value} {step.value}"
-
-
-def load_all_images_metadata(csv_dir: Path) -> pd.DataFrame:
-    """All Images and Manifest csv files are loaded. Columns from Manifest file are merged into All Images.
-
-    Parameters
-    ----------
-    csv_dir : PathLike
-        Path to the clinical data directory.
-
-    Returns: DataFrame containing main clinical data for PET images.
-    """
-    from clinica.converters._utils import load_clinical_csv, load_manifest_metadata
-
-    all_images = load_clinical_csv(csv_dir, "All_Images")
-    manifest = load_manifest_metadata(csv_dir)
-
-    all_images = all_images.merge(
-        manifest[["image_id", "series_id"]], on="image_id", how="left"
-    )
-
-    return all_images
 
 
 def get_images_pet(
@@ -115,34 +100,37 @@ def get_images_pet(
 
         original_image = original_pet_meta.iloc[0]
 
-        # Co-registered and Averaged image with the same series_id of the original image
+        # Find the requested preprocessing stage within the QC-selected series.
         averaged_pet_meta = subject_pet_meta[
             subject_pet_meta["image_description"].isin(sequences_preprocessing_step)
             & (subject_pet_meta["series_id"] == original_image["series_id"])
         ]
 
-        # If an explicit Co-registered, Averaged image does not exist,
-        # the original image is already in that preprocessing stage.
-
-        raw_requested = all(
-            name.startswith("ADNI Brain PET: Raw")
+        raw_requested = bool(sequences_preprocessing_step) and all(
+            name.startswith(ADNIPETPreprocessingStep.STEP0.value)
             for name in sequences_preprocessing_step
         )
 
         if raw_requested:
             sel_image = original_image
             original = True
-
         elif averaged_pet_meta.empty:
             cprint(
                 f"No requested PET stage for {subject}, visit {visit}; skipping.",
                 lvl="warning",
             )
             continue
-
         else:
             sel_image = averaged_pet_meta.iloc[0]
             original = False
+
+        image_visit = sel_image["image_visit"]
+        if pd.isna(image_visit) or not str(image_visit).strip():
+            cprint(
+                f"No image visit for {subject}, image {sel_image['image_id']}; skipping.",
+                lvl="warning",
+            )
+            continue
 
         phase = "ADNI1" if modality == "PIB-PET" else qc_visit.Phase
         sequence = replace_special_characters_with_symbol(
@@ -173,7 +161,7 @@ def get_images_pet(
                 [
                     phase,
                     subject,
-                    qc_visit[viscode_field],
+                    image_visit,
                     sequence,
                     date,
                     str(study_id),
@@ -188,7 +176,7 @@ def get_images_pet(
                 [
                     phase,
                     subject,
-                    qc_visit[viscode_field],
+                    image_visit,
                     sequence,
                     date,
                     str(study_id),

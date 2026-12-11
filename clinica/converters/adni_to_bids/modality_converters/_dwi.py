@@ -16,6 +16,7 @@ def convert_dwi(
     subjects: Iterable[str],
     force_new_extraction: bool = False,
     n_procs: int = 1,
+    **kwargs,
 ):
     """Convert DW images of ADNI into BIDS format.
 
@@ -47,7 +48,8 @@ def convert_dwi(
     """
     from clinica.utils.stream import cprint
 
-    from .._utils import ADNIModalityConverter, paths_to_bids
+    from .._modality import ADNIModalityConverter
+    from .._utils import paths_to_bids
 
     cprint(
         f"Calculating paths of DWI images. Output will be stored in {conversion_dir}.",
@@ -255,7 +257,7 @@ def _get_known_conversion_errors() -> Iterable[tuple[str, str]]:
 def _select_dwi_image(
     subject_id: str,
     timepoint: str,
-    visit_all_images: list,
+    visit_all_images: pd.DataFrame,
     mri_qc_subj: pd.DataFrame,
 ) -> Optional[dict[str, Any]]:
     """Select a DWI image based on QC information.
@@ -271,8 +273,8 @@ def _select_dwi_image(
     timepoint : str
         The visit code.
 
-    visit_all_images : list
-        The list of images metadata.
+    visit_all_images : pd.DataFrame,
+        Dataframe of images metadata based on visit
 
     mri_qc_subj : pd.Dataframe
         DataFrame containing list of QC of scans for the subject.

@@ -1,6 +1,6 @@
 from enum import Enum
 from pathlib import Path
-from typing import Iterable, List, Optional, Union
+from typing import Iterable, Optional, Union
 
 import pandas as pd
 
@@ -17,8 +17,6 @@ from ._modality import (
 
 __all__ = [
     "get_subjects_list",
-    "ADNIModality",
-    "ADNIModalityConverter",
     "ADNIStudy",
     "correct_diagnosis_sc_adni3",
     "create_adni_sessions_dict",
@@ -39,7 +37,7 @@ class ADNIStudy(str, Enum):
 def _define_subjects_list(
     source_dir: Path,
     subjs_list_path: Optional[Path] = None,
-) -> List[str]:
+) -> list[str]:
     import re
 
     from clinica.utils.stream import cprint
@@ -54,9 +52,9 @@ def _define_subjects_list(
 
 
 def _check_subjects_list(
-    subjs_list: List[str],
+    subjs_list: list[str],
     clinical_dir: Path,
-) -> List[str]:
+) -> list[str]:
     from copy import copy
 
     from clinica.utils.stream import cprint
@@ -85,7 +83,7 @@ def get_subjects_list(
     source_dir: Path,
     clinical_dir: Path,
     subjs_list_path: Optional[Path] = None,
-) -> List[str]:
+) -> list[str]:
     return _check_subjects_list(
         _define_subjects_list(source_dir, subjs_list_path), clinical_dir
     )
@@ -107,9 +105,11 @@ def correct_diagnosis_sc_adni3(
         Corrected participants_df.
     """
     diagnosis_dict = {1: "CN", 2: "MCI", 3: "AD"}
+
     dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM").set_index(
         ["PTID", "VISCODE2"]
     )
+
     missing_sc = participants_df[
         participants_df.original_study == ADNIStudy.ADNI3.value
     ]
@@ -590,7 +590,7 @@ def paths_to_bids(
     force_new_extraction: bool = False,
     n_procs: Optional[int] = 1,
     pet_preprocessing_step: Optional[ADNIPETPreprocessingStep] = None,
-) -> List[Path]:
+) -> list[Path]:
     """Images in the list are converted and copied to directory in BIDS format.
 
     Parameters
@@ -611,6 +611,9 @@ def paths_to_bids(
     n_procs : int, optional
         The number of processes to use for conversion.
         Default=1.
+
+    pet_preprocessing_step: ADNIPETPreprocessingStep, optional
+        ADNI PET Preprocessing Step to search PET scans with for all PET modalities
 
     Returns
     -------
@@ -720,6 +723,9 @@ def _create_file(
         If True, pre-existing images in the BIDS directory will be
         erased and extracted again.
 
+    pet_preprocessing_step: ADNIPETPreprocessingStep, optional
+        ADNI PET Preprocessing Step used to search for right PET scans
+
     Returns
     -------
     output_image : Path
@@ -733,6 +739,7 @@ def _create_file(
     import numpy as np
 
     from clinica.cmdline import setup_clinica_logging
+    from clinica.converters.adni_to_bids._modality import _get_output_filename
     from clinica.converters.study_models import StudyName, bids_id_factory
     from clinica.iotools.data_handling import center_nifti_origin
     from clinica.utils.stream import cprint, log_and_raise, log_and_warn
@@ -755,10 +762,15 @@ def _create_file(
         image_tracer = Tracer(image.Tracer)
         logging_header = f"[{modality.value} - {image_tracer.value}]"
     if not image.Path:
-        # todo : check for message redundancy
+        msg = f"{logging_header} No path specified for {subject} in session {viscode}"
+        msg = (
+            msg + f" and step {pet_preprocessing_step.value}"
+            if pet_preprocessing_step
+            else msg
+        )
         cprint(
-            f"{logging_header} No path specified for {subject} in session {viscode}",
-            lvl="info",
+            msg,
+            lvl="warning",
         )
         return None
     cprint(
@@ -773,20 +785,14 @@ def _create_file(
         image_path = _check_two_dcm_folder(image_path, bids_dir, image_id)
     bids_id = bids_id_factory(StudyName.ADNI).from_original_study_id(subject)
     output_path = bids_dir / bids_id / session / modality.output_folder
-    output_filename = (
-        f"{bids_id}_{session}"
-        f"{_get_output_filename(modality, image_tracer, pet_preprocessing_step)}"
-    )
+    acq_details = _get_output_filename(modality, image_tracer, pet_preprocessing_step)
+    output_filename = f"{bids_id}_{session}{acq_details}"
     output_path.mkdir(parents=True, exist_ok=True)
 
     # Check if old images exist and if updated mode is set to TRUE remove them
     if not _remove_existing_images_if_necessary(
         output_path,
-        (
-            _get_output_filename(modality, image_tracer, pet_preprocessing_step),
-            "magnitude",
-            "phase",
-        ),
+        (acq_details, "magnitude", "phase"),
         force_new_extraction,
     ):
         return None

@@ -5,7 +5,7 @@ import click
 from clinica import option
 from clinica.converters import cli_param
 
-from ._utils import ADNIModality
+from ._modality import ADNIModality
 
 
 @click.command(name="adni-to-bids")
@@ -40,8 +40,8 @@ from ._utils import ADNIModality
     "-pps",
     "--pet-preprocessing-step",
     type=click.IntRange(0, 5),
+    help=f"[OPTIONAL] ADNI PET preprocessing step for converted images [0 to 5]. See possibilities in the documentation. Default value depends on tracer.",
     default=None,
-    help="PET stage 0-5. Default: 4 for FDG/PIB, 5 for amyloid/tau.",
 )
 @option.global_option_group
 @option.n_procs
