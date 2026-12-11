@@ -4,10 +4,16 @@ from typing import Iterable, List, Optional, Union
 
 import pandas as pd
 
-from clinica.utils.pet import ReconstructionMethod, Tracer
+from clinica.utils.pet import Tracer
 from clinica.utils.stream import cprint
 
-from .._utils import load_clinical_csv
+from .._utils import load_clinical_csv, viscode_to_session
+from ._modality import (
+    ADNIModality,
+    ADNIModalityConverter,
+    ADNIPETPreprocessingStep,
+    _get_output_filename,
+)
 
 __all__ = [
     "get_subjects_list",
@@ -83,48 +89,6 @@ def get_subjects_list(
     return _check_subjects_list(
         _define_subjects_list(source_dir, subjs_list_path), clinical_dir
     )
-
-
-class ADNIModality(str, Enum):
-    """Possible modalities supported by the ADNI-to-BIDS converter.
-
-    These are the modalities exposed to the user. There is not a
-    one-to-one relationship with the modality converters. That is,
-    some modalities, like PET_AMYLOID, are associated with multiple
-    converters, while others are associated with only one converter.
-    For this reason, the ADNIModalityConverter enumeration exists,
-    and there is a mapping between a ADNIModality and an iterable of
-    ADNIModalityConverter variants.
-    """
-
-    T1 = "T1"
-    PET_FDG = "PET_FDG"
-    PET_AMYLOID = "PET_AMYLOID"
-    PET_TAU = "PET_TAU"
-    DWI = "DWI"
-    FLAIR = "FLAIR"
-    FMRI = "fMRI"
-    FMAP = "FMAP"
-
-
-class ADNIModalityConverter(str, Enum):
-    """Possible modality converters for ADNI.
-
-    These are not exposed to the user. However, there is a one-to-one
-    relationship with the modality converters. That is, each variant
-    has a corresponding converter.
-    """
-
-    T1 = "T1"
-    PET_FDG = "PET_FDG"
-    PET_FDG_UNIFORM = "PET_FDG_UNIFORM"
-    PET_PIB = "PET_PIB"
-    PET_AV45 = "PET_AV45"
-    PET_TAU = "PET_TAU"
-    DWI = "DWI"
-    FLAIR = "FLAIR"
-    FMRI = "fMRI"
-    FMAP = "FMAP"
 
 
 def correct_diagnosis_sc_adni3(
@@ -539,7 +503,8 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
     for tsv_path in (conversion_path / older_version).iterdir():
         modality = tsv_path.name.split("_paths")[0]
         df = pd.read_csv(conversion_path / older_version / tsv_path, sep="\t")
-        df.set_index(["Subject_ID", "VISCODE"], inplace=True, drop=True)
+        df["bids_session"] = df["VISCODE"].map(viscode_to_session)
+        df.set_index(["Subject_ID", "bids_session"], inplace=True, drop=True)
         converted_dict[modality] = df
 
     for bids_subject_path in bids_subjs_paths:
@@ -547,7 +512,7 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
         bids_id = bids_subject_path.resolve().name
         subject_id = bids_id_factory(StudyName.ADNI)(bids_id).to_original_study_id()
         for session_path in bids_subject_path.glob("ses-*"):
-            viscode = _session_label_to_viscode(session_path.name[4::])
+            session = session_path.name
             tsv_name = f"{bids_id}_{session_path.name}_scans.tsv"
             (session_path / tsv_name).unlink(missing_ok=True)
             scans_tsv = open(session_path / tsv_name, "a")
@@ -562,23 +527,18 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
                     converted_mod = _find_conversion_mod(file.name)
                     conversion_df = converted_dict[converted_mod]
                     try:
-                        scan_id = conversion_df.loc[(subject_id, viscode), "Image_ID"]
-                        scan_id = (
-                            scan_id.unique()[0]
-                            if isinstance(scan_id, pd.Series)
-                            else scan_id
-                        )
-                        scans_df["scan_id"] = scan_id
-                        if "Field_Strength" in conversion_df.columns.values:
-                            field_strength = conversion_df.loc[
-                                (subject_id, viscode), "Field_Strength"
-                            ]
-                            field_strength = (
-                                field_strength.unique()[0]
-                                if isinstance(field_strength, pd.Series)
-                                else field_strength
+                        matches = conversion_df.loc[[(subject_id, session)]]
+                        if len(matches) != 1:
+                            raise ValueError(
+                                f"Ambiguous scan metadata for {subject_id}, "
+                                f"{session}, {converted_mod}"
                             )
-                            scans_df["mri_field"] = field_strength
+
+                        scan = matches.iloc[0]
+                        scans_df["scan_id"] = scan["Image_ID"]
+
+                        if "Field_Strength" in scan.index:
+                            scans_df["mri_field"] = scan["Field_Strength"]
                     except KeyError:
                         cprint(
                             msg=f"No information found for file {file.name}",
@@ -629,6 +589,7 @@ def paths_to_bids(
     modality: ADNIModalityConverter,
     force_new_extraction: bool = False,
     n_procs: Optional[int] = 1,
+    pet_preprocessing_step: Optional[ADNIPETPreprocessingStep] = None,
 ) -> List[Path]:
     """Images in the list are converted and copied to directory in BIDS format.
 
@@ -667,6 +628,7 @@ def paths_to_bids(
         modality=modality,
         bids_dir=bids_dir,
         force_new_extraction=force_new_extraction,
+        pet_preprocessing_step=pet_preprocessing_step,
     )
     # If n_procs==1 do not rely on a Process Pool to enable classical debugging
     if n_procs == 1:
@@ -736,6 +698,7 @@ def _create_file(
     modality: ADNIModalityConverter,
     bids_dir: Path,
     force_new_extraction: bool,
+    pet_preprocessing_step: Optional[ADNIPETPreprocessingStep] = None,
 ) -> Optional[Path]:
     """Creates an image file at the corresponding output folder.
 
@@ -809,16 +772,21 @@ def _create_file(
     if image.Is_Dicom:
         image_path = _check_two_dcm_folder(image_path, bids_dir, image_id)
     bids_id = bids_id_factory(StudyName.ADNI).from_original_study_id(subject)
-    output_path = bids_dir / bids_id / session / _get_output_path(modality)
+    output_path = bids_dir / bids_id / session / modality.output_folder
     output_filename = (
-        f"{bids_id}_{session}{_get_output_filename(modality, image_tracer)}"
+        f"{bids_id}_{session}"
+        f"{_get_output_filename(modality, image_tracer, pet_preprocessing_step)}"
     )
     output_path.mkdir(parents=True, exist_ok=True)
 
     # Check if old images exist and if updated mode is set to TRUE remove them
     if not _remove_existing_images_if_necessary(
         output_path,
-        (_get_output_filename(modality, image_tracer), "magnitude", "phase"),
+        (
+            _get_output_filename(modality, image_tracer, pet_preprocessing_step),
+            "magnitude",
+            "phase",
+        ),
         force_new_extraction,
     ):
         return None
@@ -833,8 +801,8 @@ def _create_file(
             else Path(image_path).parent,
             output_dir=output_path,
             output_fmt=output_filename,
-            compress=not _should_be_centered(modality),
-            bids_sidecar=_write_json_sidecar(modality),
+            compress=not modality.to_center,
+            bids_sidecar=modality.json_sidecar,
         )
         if not success:
             log_and_warn(
@@ -897,12 +865,12 @@ def _create_file(
                 ]
             )
 
-        if _write_json_sidecar(modality) and not json_exists:
+        if modality.json_sidecar and not json_exists:
             log_and_warn(
                 f"{logging_header} JSON file not generated by dcm2niix for subject {subject} and session {session}",
                 UserWarning,
             )
-        if _should_be_centered(modality):
+        if modality.to_center:
             try:
                 output_image = center_nifti_origin(
                     file_without_extension.with_suffix(".nii"), output_image
@@ -911,7 +879,7 @@ def _create_file(
                 log_and_raise(str(e), ValueError)
             file_without_extension.with_suffix(".nii").unlink()
     else:
-        if _should_be_centered(modality):
+        if modality.to_center:
             try:
                 output_image = center_nifti_origin(image_path, output_image)
             except Exception as e:
@@ -929,112 +897,6 @@ def _create_file(
     # Check if there is still the folder tmp_dcm_folder and remove it
     _remove_tmp_dmc_folder(bids_dir, image_id)
     return output_image
-
-
-def _get_output_path(modality: ADNIModalityConverter) -> str:
-    if modality == ADNIModalityConverter.T1:
-        return "anat"
-    if modality == ADNIModalityConverter.DWI:
-        return "dwi"
-    if modality == ADNIModalityConverter.FLAIR:
-        return "anat"
-    if modality == ADNIModalityConverter.FMRI:
-        return "func"
-    if modality == ADNIModalityConverter.FMAP:
-        return "fmap"
-    if modality in (
-        ADNIModalityConverter.PET_FDG,
-        ADNIModalityConverter.PET_FDG_UNIFORM,
-        ADNIModalityConverter.PET_PIB,
-        ADNIModalityConverter.PET_AV45,
-        ADNIModalityConverter.PET_TAU,
-    ):
-        return "pet"
-
-
-def _get_output_filename(
-    modality: ADNIModalityConverter, tracer: Optional[Tracer] = None
-) -> str:
-    if modality == ADNIModalityConverter.T1:
-        return "_T1w"
-    if modality == ADNIModalityConverter.DWI:
-        return "_dwi"
-    if modality == ADNIModalityConverter.FLAIR:
-        return "_FLAIR"
-    if modality == ADNIModalityConverter.FMRI:
-        return "_task-rest_bold"
-    if modality == ADNIModalityConverter.FMAP:
-        return "_fmap"
-    if modality == ADNIModalityConverter.PET_FDG:
-        return f"_trc-{Tracer.FDG.value}_rec-{ReconstructionMethod.CO_REGISTERED_AVERAGED.value}_pet"
-    if modality == ADNIModalityConverter.PET_FDG_UNIFORM:
-        return f"_trc-{Tracer.FDG.value}_rec-{ReconstructionMethod.COREGISTERED_ISOTROPIC.value}_pet"
-    if modality == ADNIModalityConverter.PET_PIB:
-        return f"_trc-{Tracer.PIB.value}_pet"
-    if modality == ADNIModalityConverter.PET_AV45:
-        return f"_trc-{tracer.value}_pet"
-    if modality == ADNIModalityConverter.PET_TAU:
-        return f"_trc-{Tracer.AV1451.value}_pet"
-
-
-def _should_be_centered(modality: ADNIModalityConverter) -> bool:
-    if modality == ADNIModalityConverter.T1:
-        return True
-    if modality == ADNIModalityConverter.DWI:
-        return False
-    if modality == ADNIModalityConverter.FLAIR:
-        return True
-    if modality == ADNIModalityConverter.FMRI:
-        return False
-    if modality == ADNIModalityConverter.FMAP:
-        return False
-    if modality in (
-        ADNIModalityConverter.PET_FDG,
-        ADNIModalityConverter.PET_FDG_UNIFORM,
-        ADNIModalityConverter.PET_PIB,
-        ADNIModalityConverter.PET_AV45,
-        ADNIModalityConverter.PET_TAU,
-    ):
-        return True
-
-
-def _write_json_sidecar(modality: ADNIModalityConverter) -> bool:
-    if modality == ADNIModalityConverter.T1:
-        return False
-    if modality == ADNIModalityConverter.DWI:
-        return True
-    if modality == ADNIModalityConverter.FLAIR:
-        return True
-    if modality == ADNIModalityConverter.FMRI:
-        return True
-    if modality == ADNIModalityConverter.FMAP:
-        return True
-    if modality in (
-        ADNIModalityConverter.PET_FDG,
-        ADNIModalityConverter.PET_FDG_UNIFORM,
-        ADNIModalityConverter.PET_PIB,
-        ADNIModalityConverter.PET_AV45,
-        ADNIModalityConverter.PET_TAU,
-    ):
-        return False
-
-
-def _session_label_to_viscode(session_name: str) -> str:
-    """Replace the session name passed as input with the session label 'bl' or 'mXXX'.
-
-    Parameters
-    ----------
-    session_name: str
-        Name of the session (MXXX).
-
-    Returns
-    -------
-    str:
-        'bl' if is the baseline session or the original session name.
-    """
-    if session_name == "M000":
-        return "bl"
-    return f"m{(int(session_name[1:])):02d}"
 
 
 def _check_two_dcm_folder(dicom_path: Path, bids_folder: Path, image_uid: str) -> Path:

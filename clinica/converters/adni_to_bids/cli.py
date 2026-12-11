@@ -36,6 +36,13 @@ from ._utils import ADNIModality
 @click.option(
     "-xml", "--xml_path", help="Path to the root directory containing the xml metadata."
 )
+@click.option(
+    "-pps",
+    "--pet-preprocessing-step",
+    type=click.IntRange(0, 5),
+    default=None,
+    help="PET stage 0-5. Default: 4 for FDG/PIB, 5 for amyloid/tau.",
+)
 @option.global_option_group
 @option.n_procs
 def cli(
@@ -48,6 +55,7 @@ def cli(
     force_new_extraction: bool = False,
     modalities: Optional[Iterable[Union[str, ADNIModality]]] = None,
     n_procs: Optional[int] = None,
+    pet_preprocessing_step: Optional[int] = None,
 ) -> None:
     """ADNI to BIDS converter.
 
@@ -72,6 +80,7 @@ def cli(
         xml_path=xml_path,
         force_new_extraction=force_new_extraction,
         n_procs=n_procs,
+        pet_preprocessing_step=pet_preprocessing_step,
     )
 
 

@@ -129,7 +129,12 @@ def _compute_fmri_path(
     all_images = load_all_images_metadata(csv_dir)
 
     # Selecting fMRI images
-    all_images = all_images[all_images.modality.str.contains("fMRI")]
+    all_images = all_images[
+        all_images.image_type.eq("Original")
+        & all_images.image_description.str.contains(
+            r"fMRI|fcMRI|rsfMRI", case=False, na=False
+        )
+    ]
     unwanted_sequences = [] if convert_multiband else ["MB"]
     all_images = all_images[
         all_images.image_description.map(
@@ -143,7 +148,7 @@ def _compute_fmri_path(
         all_images_subj = all_images_subj.sort_values("image_date")
         mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subject[-4:])]
 
-        for _, row in all_images_subj.iterrows():
+        for _, row in all_images_subj.drop_duplicates("image_visit").iterrows():
             timepoint = row["image_visit"]
             visit_all_images = all_images_subj[all_images_subj.image_visit == timepoint]
             selected_image = _select_fmri_image(

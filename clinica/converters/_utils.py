@@ -471,7 +471,7 @@ def viscode_to_session(viscode: str, baseline_identifiers: Optional[set] = None)
     >>> viscode_to_session("m1234")
     'ses-M1234'
     """
-    baseline_identifiers = baseline_identifiers or {"bl", "m0", "sc"}
+    baseline_identifiers = baseline_identifiers or {"bl", "m0", "sc", "scmri"}
     if viscode in baseline_identifiers:
         return "ses-M000"
     session_pattern = "^[m,M][0-9]*"

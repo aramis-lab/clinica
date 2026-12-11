@@ -1,10 +1,31 @@
+from enum import Enum
 from pathlib import Path
 
 import pandas as pd
 
 from clinica.utils.stream import cprint
 
+from .._modality import ADNIPETPreprocessingStep
+
 __all__ = ["load_all_images_metadata", "get_images_pet"]
+
+
+class ADNITracer(str, Enum):
+    AV45 = "AV45"
+    FBB = "FBB"
+    PIB = "PIB"
+    FDG = "FDG"
+    AV1451 = "AV1451"
+
+
+def define_pet_processing_step_with_tracer(
+    tracer: ADNITracer, step: ADNIPETPreprocessingStep
+) -> str:
+    if step == ADNIPETPreprocessingStep.STEP0:
+        return f"{step.value} {tracer.value}"
+    if tracer == ADNITracer.FDG:
+        return step.value
+    return f"{tracer.value} {step.value}"
 
 
 def load_all_images_metadata(csv_dir: Path) -> pd.DataFrame:
@@ -103,9 +124,22 @@ def get_images_pet(
         # If an explicit Co-registered, Averaged image does not exist,
         # the original image is already in that preprocessing stage.
 
-        if averaged_pet_meta.empty:
+        raw_requested = all(
+            name.startswith("ADNI Brain PET: Raw")
+            for name in sequences_preprocessing_step
+        )
+
+        if raw_requested:
             sel_image = original_image
             original = True
+
+        elif averaged_pet_meta.empty:
+            cprint(
+                f"No requested PET stage for {subject}, visit {visit}; skipping.",
+                lvl="warning",
+            )
+            continue
+
         else:
             sel_image = averaged_pet_meta.iloc[0]
             original = False

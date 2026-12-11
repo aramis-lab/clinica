@@ -60,7 +60,7 @@ def load_all_images_metadata(csv_dir: Path) -> pd.DataFrame:
     ).copy()
 
     # Treat these visit codes as equivalent for the fallback merge.
-    baseline_codes = {"bl": "bl", "sc": "bl", "m0": "bl", "m00": "bl"}
+    baseline_codes = {"bl": "bl", "sc": "bl", "scmri": "bl", "m0": "bl", "m00": "bl"}
 
     for df in (all_images, adnimerge):
         df["visit_key"] = (

@@ -105,7 +105,8 @@ def _compute_dwi_paths(
 
     # Selecting only DTI images that are not Multiband, processed or enhanced images
     all_images = all_images[
-        all_images.modality.str.contains("DTI", case=False, na=False)
+        all_images.image_type.eq("Original")
+        & all_images.image_description.str.contains("DTI", case=False, na=False)
     ]
     all_images = all_images[
         all_images.image_description.map(
@@ -122,7 +123,7 @@ def _compute_dwi_paths(
 
         mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subject[-4:])]
 
-        for _, row in all_images_subj.iterrows():
+        for _, row in all_images_subj.drop_duplicates("image_visit").iterrows():
             timepoint = row["image_visit"]
             visit_all_images = all_images_subj[all_images_subj.image_visit == timepoint]
             axial = _select_dwi_image(

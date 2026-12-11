@@ -125,7 +125,7 @@ def _compute_t1_paths(
         mri_quality_subj = mri_quality[mri_quality.RID == int(subject[-4:])]
         mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subject[-4:])]
 
-        for _, row in all_images_subj.iterrows():
+        for _, row in all_images_subj.drop_duplicates("image_visit").iterrows():
             cohort = row["phase"]
             timepoint = row["image_visit"]
             selected_scan = None

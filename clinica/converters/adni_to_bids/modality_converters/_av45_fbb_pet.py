@@ -5,6 +5,9 @@ from typing import Iterable
 
 import pandas as pd
 
+from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
+from ._pet_utils import ADNITracer, define_pet_processing_step_with_tracer
+
 __all__ = ["convert_av45_fbb_pet"]
 
 
@@ -16,6 +19,7 @@ def convert_av45_fbb_pet(
     subjects: Iterable[str],
     force_new_extraction: bool = False,
     n_procs: int = 1,
+    pet_preprocessing_step: int = None,
 ):
     """Convert AV-45 and Florbetaben PET images of ADNI into BIDS format.
 
@@ -44,15 +48,26 @@ def convert_av45_fbb_pet(
         The requested number of processes.
         If specified, it should be between 1 and the number of available CPUs.
         Default=1.
+
+    pet_preprocessing_step : int, optional
+        ADNI PET Preprocessing Step to search PET scans with for all PET modalities
+        Default : 5
     """
     from clinica.utils.stream import cprint
 
-    from .._utils import ADNIModalityConverter, paths_to_bids
+    from .._utils import paths_to_bids
 
     cprint(
         f"Calculating paths of AV45 and Florbetaben PET images. Output will be stored in {conversion_dir}."
     )
-    images = _compute_av45_fbb_pet_paths(source_dir, csv_dir, subjects, conversion_dir)
+
+    pet_preprocessing_step = ADNIPETPreprocessingStep.from_step_value(
+        pet_preprocessing_step if pet_preprocessing_step is not None else 5
+    )
+
+    images = _compute_av45_fbb_pet_paths(
+        source_dir, csv_dir, subjects, conversion_dir, pet_preprocessing_step
+    )
     cprint(
         "Paths of AV45 and Florbetaben PET images found. Exporting images into BIDS ..."
     )
@@ -62,8 +77,9 @@ def convert_av45_fbb_pet(
         ADNIModalityConverter.PET_AV45,
         force_new_extraction=force_new_extraction,
         n_procs=n_procs,
+        pet_preprocessing_step=pet_preprocessing_step,
     )
-    cprint(msg="AV45 and Florbetaben PET conversion done.", lvl="debug")
+    cprint(msg="AV45 and Florbetaben (FBB) PET conversion done.", lvl="debug")
 
 
 def _compute_av45_fbb_pet_paths(
@@ -71,6 +87,7 @@ def _compute_av45_fbb_pet_paths(
     csv_dir: Path,
     subjects: Iterable[str],
     conversion_dir: Path,
+    pet_preprocessing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP4_6MM,
 ) -> pd.DataFrame:
     """Compute the paths to the AV45 and Florbetaben PET images and store them in a TSV file.
 
@@ -136,8 +153,8 @@ def _compute_av45_fbb_pet_paths(
             [av45_qc_subj, amy_qc_subj], axis=0, ignore_index=True, sort=False
         )
         sequences_preprocessing_step = [
-            "AV45 Co-registered, Averaged",
-            "FBB Co-registered, Averaged",
+            define_pet_processing_step_with_tracer(tracer, pet_preprocessing_step)
+            for tracer in (ADNITracer.AV45, ADNITracer.FBB)
         ]
         subj_dfs_list = get_images_pet(
             subject,

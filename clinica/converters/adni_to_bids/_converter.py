@@ -19,6 +19,7 @@ def convert(
     xml_path: Optional[UserProvidedPath] = None,
     force_new_extraction: bool = False,
     n_procs: Optional[int] = 1,
+    pet_preprocessing_step: Optional[int] = None,
 ):
     from .._utils import validate_input_path
 
@@ -43,6 +44,7 @@ def convert(
             subjects=subjects,
             force_new_extraction=force_new_extraction,
             n_procs=n_procs,
+            pet_preprocessing_step=pet_preprocessing_step,
         )
     adni_to_bids.convert_clinical_data(
         clinical_data_dir=path_to_clinical,
@@ -190,6 +192,7 @@ class AdniToBids(Converter):
         subjects: Optional[Path] = None,
         force_new_extraction: bool = False,
         n_procs: Optional[int] = 1,
+        pet_preprocessing_step: Optional[int] = None,
     ):
         """Convert the images of ADNI.
 
@@ -217,6 +220,16 @@ class AdniToBids(Converter):
         cprint(f"Destination folder = {dest_dir}", lvl="debug")
 
         for modality in modalities:
+            pet_options = (
+                {"pet_preprocessing_step": pet_preprocessing_step}
+                if ADNIModality(modality)
+                in (
+                    ADNIModality.PET_FDG,
+                    ADNIModality.PET_AMYLOID,
+                    ADNIModality.PET_TAU,
+                )
+                else {}
+            )
             for converter in modality_converter_factory(modality):
                 converter(
                     source_dir=source_dir,
@@ -226,6 +239,7 @@ class AdniToBids(Converter):
                     subjects=subjects,
                     force_new_extraction=force_new_extraction,
                     n_procs=n_procs,
+                    **pet_options,
                 )
 
 
