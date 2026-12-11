@@ -5,6 +5,9 @@ from typing import Iterable
 
 import pandas as pd
 
+from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
+from ._pet_utils import ADNITracer, define_pet_processing_step_with_tracer
+
 __all__ = ["convert_tau_pet"]
 
 from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
@@ -134,7 +137,7 @@ def _compute_tau_pet_paths(
 
     pet_tau_df = pd.DataFrame(columns=_get_tau_pet_df_columns())
     pet_tau_dfs_list = []
-    tauqc = load_clinical_csv(csv_dir, "TAUQC")
+    tauqc = load_clinical_csv(csv_dir, "TAUQC").rename(columns={"PHASE": "Phase"})
     all_images = load_all_images_metadata(csv_dir)
 
     for subject in subjects:

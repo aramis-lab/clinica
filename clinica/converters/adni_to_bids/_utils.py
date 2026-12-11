@@ -1,17 +1,19 @@
 from enum import Enum
 from pathlib import Path
-from typing import Iterable, List, Optional, Union
+from typing import Iterable, Optional, Union
 
 import pandas as pd
 
-from clinica.converters.adni_to_bids._modality import (
-    ADNIModalityConverter,
-    ADNIPETPreprocessingStep,
-)
 from clinica.utils.pet import Tracer
 from clinica.utils.stream import cprint
 
-from .._utils import load_clinical_csv
+from .._utils import load_clinical_csv, viscode_to_session
+from ._modality import (
+    ADNIModality,
+    ADNIModalityConverter,
+    ADNIPETPreprocessingStep,
+    _get_output_filename,
+)
 
 __all__ = [
     "get_subjects_list",
@@ -104,21 +106,9 @@ def correct_diagnosis_sc_adni3(
     """
     diagnosis_dict = {1: "CN", 2: "MCI", 3: "AD"}
 
-    ### PR 1617
-    # dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM").set_index(
-    #     ["PTID", "VISCODE2"]
-    # )
-
-    ### TODO : remove next release (>0.11)
-    try:
-        dxsum_df = load_clinical_csv(
-            clinical_data_dir, "DXSUM_PDXCONV_ADNIALL"
-        ).set_index(["PTID", "VISCODE2"])
-    except OSError:
-        dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM_PDXCONV").set_index(
-            ["PTID", "VISCODE2"]
-        )
-    ###
+    dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM").set_index(
+        ["PTID", "VISCODE2"]
+    )
 
     missing_sc = participants_df[
         participants_df.original_study == ADNIStudy.ADNI3.value
@@ -214,7 +204,7 @@ def _filter_subj_bids(
     # preprocess the column that contains the subjects ids.
     # todo : use id class here ?
     bids_ids = [x[8:] for x in bids_ids if "sub-ADNI" in x]
-    if location == "ADNIMERGE.csv":
+    if "ADNIMERGE" in location:
         df_files["RID"] = df_files["PTID"].apply(
             lambda x: _remove_space_and_symbols(x)[4:]
         )
@@ -303,9 +293,7 @@ def _get_visit_code_column_name(csv_filename: str) -> str:
 def _is_a_visit_code_2_type(csv_filename: str) -> bool:
     """If the csv file is among these files, then the visit code column is 'VISCODE2'."""
     return csv_filename in {
-        # "DXSUM.csv", PR 1617
-        "DXSUM_PDXCONV.csv",  # TODO : remove next release (>0.11)
-        "DXSUM_PDXCONV_ADNIALL.csv",  # TODO : remove next release (>0.11)
+        "DXSUM.csv",
         "CDR.csv",
         "NEUROBAT.csv",
         "GDSCALE.csv",
@@ -394,7 +382,7 @@ def create_adni_sessions_dict(
             # Filter rows with invalid session IDs.
             df_filtered.dropna(subset="session_id", inplace=True)
 
-            if location == "ADNIMERGE.csv":
+            if "ADNIMERGE" in location:
                 df_filtered["AGE"] = df_filtered.apply(lambda x: _update_age(x), axis=1)
             df_subj_session = _update_sessions_df(
                 df_subj_session, df_filtered, df_sessions, location
@@ -515,7 +503,8 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
     for tsv_path in (conversion_path / older_version).iterdir():
         modality = tsv_path.name.split("_paths")[0]
         df = pd.read_csv(conversion_path / older_version / tsv_path, sep="\t")
-        df.set_index(["Subject_ID", "VISCODE"], inplace=True, drop=True)
+        df["bids_session"] = df["VISCODE"].map(viscode_to_session)
+        df.set_index(["Subject_ID", "bids_session"], inplace=True, drop=True)
         converted_dict[modality] = df
 
     for bids_subject_path in bids_subjs_paths:
@@ -523,7 +512,7 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
         bids_id = bids_subject_path.resolve().name
         subject_id = bids_id_factory(StudyName.ADNI)(bids_id).to_original_study_id()
         for session_path in bids_subject_path.glob("ses-*"):
-            viscode = _session_label_to_viscode(session_path.name[4::])
+            session = session_path.name
             tsv_name = f"{bids_id}_{session_path.name}_scans.tsv"
             (session_path / tsv_name).unlink(missing_ok=True)
             scans_tsv = open(session_path / tsv_name, "a")
@@ -538,13 +527,18 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
                     converted_mod = _find_conversion_mod(file.name)
                     conversion_df = converted_dict[converted_mod]
                     try:
-                        scan_id = conversion_df.loc[(subject_id, viscode), "Image_ID"]
-                        scans_df["scan_id"] = scan_id
-                        if "Field_Strength" in conversion_df.columns.values:
-                            field_strength = conversion_df.loc[
-                                (subject_id, viscode), "Field_Strength"
-                            ]
-                            scans_df["mri_field"] = field_strength
+                        matches = conversion_df.loc[[(subject_id, session)]]
+                        if len(matches) != 1:
+                            raise ValueError(
+                                f"Ambiguous scan metadata for {subject_id}, "
+                                f"{session}, {converted_mod}"
+                            )
+
+                        scan = matches.iloc[0]
+                        scans_df["scan_id"] = scan["Image_ID"]
+
+                        if "Field_Strength" in scan.index:
+                            scans_df["mri_field"] = scan["Field_Strength"]
                     except KeyError:
                         cprint(
                             msg=f"No information found for file {file.name}",
@@ -909,24 +903,6 @@ def _create_file(
     # Check if there is still the folder tmp_dcm_folder and remove it
     _remove_tmp_dmc_folder(bids_dir, image_id)
     return output_image
-
-
-def _session_label_to_viscode(session_name: str) -> str:
-    """Replace the session name passed as input with the session label 'bl' or 'mXXX'.
-
-    Parameters
-    ----------
-    session_name: str
-        Name of the session (MXXX).
-
-    Returns
-    -------
-    str:
-        'bl' if is the baseline session or the original session name.
-    """
-    if session_name == "M000":
-        return "bl"
-    return f"m{(int(session_name[1:])):02d}"
 
 
 def _check_two_dcm_folder(dicom_path: Path, bids_folder: Path, image_uid: str) -> Path:

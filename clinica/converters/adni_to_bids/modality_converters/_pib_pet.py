@@ -94,7 +94,7 @@ def _compute_pib_pet_paths(
     csv_dir: Path,
     subjects: Iterable[str],
     conversion_dir: Path,
-    pet_processing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP4_8MM,
+    pet_preprocessing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP4_8MM,
 ) -> pd.DataFrame:
     """Compute the paths to the PIB PET images and store them in a TSV file.
 
@@ -113,8 +113,8 @@ def _compute_pib_pet_paths(
         The path to the TSV files including the paths to original images.
 
     pet_preprocessing_step : ADNIPETPreprocessingStep, optional
-        ADNI PET Preprocessing Step to search PET scans with for all PET modalities
-        Default : ADNIPETPreprocessingStep.STEP2
+        ADNI PET preprocessing stage to select.
+        Default: ADNIPETPreprocessingStep.STEP4_8MM.
 
     Returns
     -------
@@ -125,11 +125,11 @@ def _compute_pib_pet_paths(
     from clinica.utils.pet import Tracer
 
     from ._image_path_utils import find_image_path
+    from ._mri_utils import load_all_images_metadata
     from ._pet_utils import (
         ADNITracer,
         define_pet_processing_step_with_tracer,
         get_images_pet,
-        load_all_images_metadata,
     )
 
     pet_pib_dfs_list = []
@@ -152,7 +152,7 @@ def _compute_pib_pet_paths(
             modality="PIB-PET",
             sequences_preprocessing_step=[
                 define_pet_processing_step_with_tracer(
-                    ADNITracer.PIB, pet_processing_step
+                    ADNITracer.PIB, pet_preprocessing_step
                 )
             ],
             viscode_field="VISCODE",

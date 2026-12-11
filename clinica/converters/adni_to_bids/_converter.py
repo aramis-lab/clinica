@@ -4,7 +4,7 @@ from typing import Iterable, Optional, Union
 from clinica.converters.abstract_converter import Converter
 from clinica.utils.filemanip import UserProvidedPath
 
-from ._modality import ADNIModality, ADNIPETPreprocessingStep
+from ._modality import ADNIModality
 
 __all__ = ["convert"]
 
@@ -221,6 +221,16 @@ class AdniToBids(Converter):
         cprint(f"Destination folder = {dest_dir}", lvl="debug")
 
         for modality in modalities:
+            pet_options = (
+                {"pet_preprocessing_step": pet_preprocessing_step}
+                if ADNIModality(modality)
+                in (
+                    ADNIModality.PET_FDG,
+                    ADNIModality.PET_AMYLOID,
+                    ADNIModality.PET_TAU,
+                )
+                else {}
+            )
             for converter in modality_converter_factory(modality):
                 converter(
                     source_dir=source_dir,
@@ -230,7 +240,7 @@ class AdniToBids(Converter):
                     subjects=subjects,
                     force_new_extraction=force_new_extraction,
                     n_procs=n_procs,
-                    pet_preprocessing_step=pet_preprocessing_step,
+                    **pet_options,
                 )
 
 

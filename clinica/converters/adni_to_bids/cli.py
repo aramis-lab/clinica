@@ -53,9 +53,9 @@ def cli(
     subjects_list: Optional[str] = None,
     clinical_data_only: bool = False,
     force_new_extraction: bool = False,
-    pet_preprocessing_step: Optional[int] = None,
     modalities: Optional[Iterable[Union[str, ADNIModality]]] = None,
     n_procs: Optional[int] = None,
+    pet_preprocessing_step: Optional[int] = None,
 ) -> None:
     """ADNI to BIDS converter.
 
