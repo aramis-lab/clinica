@@ -194,7 +194,7 @@ def _define_subjects_list(
         return subjs_list_path.read_text().splitlines()
 
     cprint(f"Using the subjects contained in the ADNI dataset at {source_dir}")
-    rgx = re.compile(r"\d{3}_S_\d{4}")
+    rgx = re.compile(r"\d{3}_S_\d{4,5}")
     return list(filter(rgx.fullmatch, [folder.name for folder in source_dir.iterdir()]))
 
 
@@ -524,6 +524,12 @@ def create_adni_sessions_dict(
         except IOError:
             continue
         df_filtered = _filter_subj_bids(df_file, location, bids_ids).copy()
+        if location == "ADNIMERGE.csv" and "VISCODE2" in df_filtered.columns:
+            visits = df_filtered["VISCODE2"]
+            df_filtered = df_filtered.loc[
+                visits.str.fullmatch(r"bl|m\d+", na=False)
+            ].copy()
+            df_filtered["VISCODE"] = df_filtered["VISCODE2"]
         if not df_filtered.empty:
             df_filtered = _compute_session_id(df_filtered, location)
             # Filter rows with invalid session IDs.

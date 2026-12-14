@@ -147,7 +147,30 @@ def create_participants_df(
                             file_to_read = file_to_read.assign(
                                 APGEN1=genotype[0], APGEN2=genotype[1]
                             )
+                if study_name == StudyName.ADNI and location == "ADNIMERGE.csv":
+                    if delete_non_bids_info:
+                        adni_id = bids_id_factory(StudyName.ADNI)
+                        wanted = {
+                            adni_id(bid).to_original_study_id() for bid in bids_ids
+                        }
+                        file_to_read = file_to_read[file_to_read["PTID"].isin(wanted)]
 
+                    if "VISCODE2" in file_to_read.columns:
+                        # The participant writer keeps the first row for each PTID.
+                        file_to_read = file_to_read.sort_values(
+                            "VISCODE2",
+                            key=lambda visits: visits.ne("bl"),
+                            kind="stable",
+                        )
+
+                    file_to_read = file_to_read.reset_index(drop=True)
+
+                if study_name == StudyName.ADNI and location == "APOERES.csv":
+                    file_to_read = (
+                        file_to_read.set_index("PTID", verify_integrity=True)
+                        .reindex(participant_df["alternative_id_1"])
+                        .reset_index(drop=True)
+                    )
                 prev_location = location
                 prev_sheet = sheet
 

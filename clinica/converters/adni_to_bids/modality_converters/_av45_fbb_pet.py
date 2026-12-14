@@ -153,10 +153,14 @@ def _compute_av45_fbb_pet_paths(
         if subject_pet_meta.empty:
             continue
         # QC for AV45 PET images for ADNI 1, GO and 2
-        av45_qc_subj = av45qc[(av45qc.PASS == 1) & (av45qc.RID == int(subject[-4:]))]
+        av45_qc_subj = av45qc[
+            (av45qc.PASS == 1) & (av45qc.RID == int(subject.rsplit("_S_", 1)[1]))
+        ]
 
         # QC for Amyloid PET images for ADNI 3
-        amy_qc_subj = amyqc[(amyqc.SCANQLTY == 1) & (amyqc.RID == int(subject[-4:]))]
+        amy_qc_subj = amyqc[
+            (amyqc.SCANQLTY == 1) & (amyqc.RID == int(subject.rsplit("_S_", 1)[1]))
+        ]
         amy_qc_subj.insert(0, "EXAMDATE", amy_qc_subj.SCANDATE.to_list())
 
         # Concatenating visits in both QC files

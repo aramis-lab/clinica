@@ -265,16 +265,16 @@ def _convert_subject_to_rid(subject: str) -> int:
     4567
     """
 
-    from re import search
+    from re import fullmatch
 
-    match = search(r"\d{3}_S_(\d{4})", subject)
+    match = fullmatch(r"\d{3}_S_(\d{4,5})", subject)
 
     if match:
         return int(match.group(1))
     else:
         raise ValueError(
             f"Cannot convert the subject '{subject}' identifier into a RID "
-            "for PET QC filtering. The expected format for the subject is XXX_S_XXXX."
+            "for PET QC filtering. The expected format for the subject is XXX_S_XXXX or XXX_S_XXXXX."
         )
 
 

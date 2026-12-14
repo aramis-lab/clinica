@@ -143,7 +143,9 @@ def _compute_pib_pet_paths(
         if subject_pet_meta.empty:
             continue
         # QC for PIB PET images
-        pet_qc_subj = pibqc[(pibqc.PASS == 1) & (pibqc.RID == int(subject[-4:]))]
+        pet_qc_subj = pibqc[
+            (pibqc.PASS == 1) & (pibqc.RID == int(subject.rsplit("_S_", 1)[1]))
+        ]
         subj_dfs_list = get_images_pet(
             subject=subject,
             pet_qc_subj=pet_qc_subj,

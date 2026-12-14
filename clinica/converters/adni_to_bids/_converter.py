@@ -268,7 +268,9 @@ def _get_bids_subjects_info(
     adni_merge = load_clinical_csv(clinical_data_dir, "ADNIMERGE")
     participants = adni_merge["PTID"].unique()
     # Filter participants if requested.
-    participants = sorted(participants & subjects if subjects else participants)
+    if subjects is not None:
+        participants = set(participants).intersection(subjects)
+    participants = sorted(participants)
     # Compute their corresponding BIDS IDs and paths.
     bids_ids = [
         bids_id_factory(StudyName.ADNI).from_original_study_id(p) for p in participants

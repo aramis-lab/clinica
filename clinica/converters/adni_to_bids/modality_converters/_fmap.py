@@ -139,7 +139,7 @@ def compute_fmap_path(
         ]
         all_images_subj = all_images_subj.sort_values("image_date")
 
-        mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subj[-4:])]
+        mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subj.rsplit("_S_", 1)[1])]
 
         for _, row in all_images_subj.drop_duplicates("image_visit").iterrows():
             timepoint = row["image_visit"]
