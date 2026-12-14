@@ -7,6 +7,8 @@ from typing import Iterable, List, Set, Tuple
 
 import pandas as pd
 
+from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
+
 __all__ = [
     "convert_fdg_pet",
 ]
@@ -14,8 +16,6 @@ __all__ = [
 from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
     ADNITracer,
 )
-
-from .._modality import ADNIModalityConverter, ADNIPETPreprocessingStep
 
 
 def convert_fdg_pet(
@@ -44,8 +44,9 @@ def convert_fdg_pet(
     conversion_dir : PathLike
         Path to the TSV files including the paths to original images.
 
-    pet_preprocessing_step : int, optional
-        ADNI processing step. Default = 4
+    pet_preprocessing_step : ADNIPETPreprocessingStep, optional
+        ADNI PET preprocessing stage to select.
+        Default: ADNIPETPreprocessingStep.STEP4_8MM.
 
     subjects : List of str, optional
         List of subjects.
@@ -70,11 +71,9 @@ def convert_fdg_pet(
     pet_preprocessing_step = ADNIPETPreprocessingStep.from_step_value(
         pet_preprocessing_step if pet_preprocessing_step is not None else 4
     )
-
     images = _compute_fdg_pet_paths(
         source_dir, csv_dir, subjects, conversion_dir, pet_preprocessing_step
     )
-
     cprint("Paths of FDG PET images found. Exporting images into BIDS ...")
     modality = ADNIModalityConverter.PET_FDG
     paths_to_bids(
@@ -205,13 +204,13 @@ _get_qc_adni_3_df = partial(
 def _get_images_pet_for_subject(
     csv_dir: Path,
     subject: str,
-    pet_preprocessing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP2,
+    pet_preprocessing_step: ADNIPETPreprocessingStep,
 ) -> List[pd.DataFrame]:
     """Filter the PET images' QC dataframes for the given subject."""
-    from clinica.converters.adni_to_bids.modality_converters._pet_utils import (
+    from .._utils import load_all_images_metadata
+    from ._pet_utils import (
         define_pet_processing_step_with_tracer,
         get_images_pet,
-        load_all_images_metadata,
     )
 
     pet_qc_df, pet_qc_adni_3_df = _get_pet_qc_df(csv_dir), _get_qc_adni_3_df(csv_dir)
@@ -266,16 +265,16 @@ def _convert_subject_to_rid(subject: str) -> int:
     4567
     """
 
-    from re import search
+    from re import fullmatch
 
-    match = search(r"\d{3}_S_(\d{4})", subject)
+    match = fullmatch(r"\d{3}_S_(\d{4,5})", subject)
 
     if match:
         return int(match.group(1))
     else:
         raise ValueError(
             f"Cannot convert the subject '{subject}' identifier into a RID "
-            "for PET QC filtering. The expected format for the subject is XXX_S_XXXX."
+            "for PET QC filtering. The expected format for the subject is XXX_S_XXXX or XXX_S_XXXXX."
         )
 
 

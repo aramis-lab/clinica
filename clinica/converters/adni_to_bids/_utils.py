@@ -1,17 +1,20 @@
+import re
 from enum import Enum
 from pathlib import Path
-from typing import Iterable, List, Optional, Union
+from typing import Iterable, Optional, Union
 
 import pandas as pd
 
-from clinica.converters.adni_to_bids._modality import (
-    ADNIModalityConverter,
-    ADNIPETPreprocessingStep,
-)
 from clinica.utils.pet import Tracer
 from clinica.utils.stream import cprint
 
-from .._utils import load_clinical_csv
+from .._utils import load_clinical_csv, viscode_to_session
+from ._modality import (
+    ADNIModality,
+    ADNIModalityConverter,
+    ADNIPETPreprocessingStep,
+    _get_output_filename,
+)
 
 __all__ = [
     "get_subjects_list",
@@ -20,6 +23,7 @@ __all__ = [
     "create_adni_sessions_dict",
     "create_adni_scans_files",
     "paths_to_bids",
+    "load_all_images_metadata",
 ]
 
 
@@ -30,6 +34,151 @@ class ADNIStudy(str, Enum):
     ADNI2 = "ADNI2"
     ADNI3 = "ADNI3"
     ADNIGO = "ADNIGO"
+
+
+def load_all_images_metadata(csv_dir: Path) -> pd.DataFrame:
+    """All Images, Manifest, and MRIQC csv files are loaded.
+    Columns from Manifest and MRIQC file are merged into All Images.
+
+    Parameters
+    ----------
+    csv_dir : PathLike
+        Path to the clinical data directory.
+
+    Returns: DataFrame containing images main clinical data.
+    """
+
+    all_images = load_clinical_csv(csv_dir, "All_Images")
+    mriqc = load_clinical_csv(csv_dir, "MRIQC")
+    adnimerge = load_clinical_csv(csv_dir, "ADNIMERGE")
+    manifest = load_manifest_metadata(csv_dir)
+
+    # 1. Add the series identifier from Manifest.
+    all_images = all_images.merge(
+        manifest[["image_id", "series_id"]].drop_duplicates(),
+        on="image_id",
+        how="left",
+        validate="many_to_one",
+    )
+
+    # 2. Get one unambiguous field strength per subject and study.
+    mriqc = mriqc.rename(
+        columns={"ParticipantID": "subject_id", "LONIStudy": "study_id"}
+    )
+
+    study_fields = (
+        mriqc.groupby(["subject_id", "study_id"])["MagneticFieldStrength"]
+        .agg(
+            lambda values: values.dropna().iloc[0]
+            if values.nunique() == 1
+            else float("nan")
+        )
+        .reset_index()
+    )
+
+    all_images = all_images.merge(
+        study_fields,
+        on=["subject_id", "study_id"],
+        how="left",
+        validate="many_to_one",
+    )
+
+    # 3. Add ADNIMERGE's visit-level field strength.
+    visit_column = "VISCODE2" if "VISCODE2" in adnimerge.columns else "VISCODE"
+
+    adnimerge = adnimerge.rename(
+        columns={"PTID": "subject_id", visit_column: "image_visit"}
+    ).copy()
+
+    # Treat these visit codes as equivalent for the fallback merge.
+    baseline_codes = {"bl": "bl", "sc": "bl", "scmri": "bl", "m0": "bl", "m00": "bl"}
+
+    for df in (all_images, adnimerge):
+        df["visit_key"] = (
+            df["image_visit"]
+            .astype("string")
+            .str.strip()
+            .str.lower()
+            .replace(baseline_codes)
+        )
+
+    adnimerge["FLDSTRENG"] = pd.to_numeric(
+        adnimerge["FLDSTRENG"]
+        .astype("string")
+        .str.extract(r"(\d+(?:\.\d+)?)", expand=False),
+        errors="coerce",
+    )
+
+    # Collapsing visits can produce multiple values: keep only agreement.
+    visit_fields = (
+        adnimerge.groupby(["subject_id", "visit_key"])["FLDSTRENG"]
+        .agg(
+            lambda values: values.dropna().iloc[0]
+            if values.nunique() == 1
+            else float("nan")
+        )
+        .reset_index()
+    )
+
+    all_images = all_images.merge(
+        visit_fields,
+        on=["subject_id", "visit_key"],
+        how="left",
+        validate="many_to_one",
+    ).drop(columns="visit_key")
+
+    fallback = all_images["FLDSTRENG"]
+
+    # Record provenance, then fill only missing MRIQC values.
+    all_images["field_strength_source"] = pd.NA
+    all_images.loc[
+        all_images["MagneticFieldStrength"].notna(), "field_strength_source"
+    ] = "MRIQC"
+
+    use_fallback = all_images["MagneticFieldStrength"].isna() & fallback.notna()
+    all_images.loc[use_fallback, "MagneticFieldStrength"] = fallback[use_fallback]
+    all_images.loc[use_fallback, "field_strength_source"] = "ADNIMERGE"
+
+    # Field strength applies only to MR modalities.
+    is_mr = all_images["modality"].isin(["MRI", "fMRI", "DTI"])
+    all_images.loc[~is_mr, "MagneticFieldStrength"] = float("nan")
+    all_images.loc[~is_mr, "field_strength_source"] = pd.NA
+
+    all_images = all_images.drop(columns="FLDSTRENG")
+
+    all_images = all_images.rename(columns={"LONISeries": "series_id"})
+
+    return all_images
+
+
+def load_manifest_metadata(clinical_dir: Path) -> pd.DataFrame:
+    """Load the Manifest metadata.
+
+    Parameters
+    ----------
+    clinical_dir: str
+        Directory containing the csv.
+
+    Returns
+    -------
+    pd.DataFrame:
+        Dataframe corresponding to the Manifest filename.
+    """
+    pattern = r"^(?:[^.]*_)?" + "Manifest" + r"(?:_\d{1,2}[A-Za-z]{3}\d{4})?.*\.csv$"
+
+    files_matching_pattern = [
+        f for f in clinical_dir.rglob("[!.]*.csv") if re.search(pattern, f.name)
+    ]
+
+    if not len(files_matching_pattern):
+        raise FileNotFoundError(f"No Manifest CSV files found in {clinical_dir}")
+
+    manifest = pd.concat(
+        [pd.read_csv(f) for f in sorted(files_matching_pattern)],
+        ignore_index=True,
+    )
+
+    return manifest
 
 
 def _define_subjects_list(
@@ -45,7 +194,7 @@ def _define_subjects_list(
         return subjs_list_path.read_text().splitlines()
 
     cprint(f"Using the subjects contained in the ADNI dataset at {source_dir}")
-    rgx = re.compile(r"\d{3}_S_\d{4}")
+    rgx = re.compile(r"\d{3}_S_\d{4,5}")
     return list(filter(rgx.fullmatch, [folder.name for folder in source_dir.iterdir()]))
 
 
@@ -104,21 +253,9 @@ def correct_diagnosis_sc_adni3(
     """
     diagnosis_dict = {1: "CN", 2: "MCI", 3: "AD"}
 
-    ### PR 1617
-    # dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM").set_index(
-    #     ["PTID", "VISCODE2"]
-    # )
-
-    ### TODO : remove next release (>0.11)
-    try:
-        dxsum_df = load_clinical_csv(
-            clinical_data_dir, "DXSUM_PDXCONV_ADNIALL"
-        ).set_index(["PTID", "VISCODE2"])
-    except OSError:
-        dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM_PDXCONV").set_index(
-            ["PTID", "VISCODE2"]
-        )
-    ###
+    dxsum_df = load_clinical_csv(clinical_data_dir, "DXSUM").set_index(
+        ["PTID", "VISCODE2"]
+    )
 
     missing_sc = participants_df[
         participants_df.original_study == ADNIStudy.ADNI3.value
@@ -214,7 +351,7 @@ def _filter_subj_bids(
     # preprocess the column that contains the subjects ids.
     # todo : use id class here ?
     bids_ids = [x[8:] for x in bids_ids if "sub-ADNI" in x]
-    if location == "ADNIMERGE.csv":
+    if "ADNIMERGE" in location:
         df_files["RID"] = df_files["PTID"].apply(
             lambda x: _remove_space_and_symbols(x)[4:]
         )
@@ -303,9 +440,7 @@ def _get_visit_code_column_name(csv_filename: str) -> str:
 def _is_a_visit_code_2_type(csv_filename: str) -> bool:
     """If the csv file is among these files, then the visit code column is 'VISCODE2'."""
     return csv_filename in {
-        # "DXSUM.csv", PR 1617
-        "DXSUM_PDXCONV.csv",  # TODO : remove next release (>0.11)
-        "DXSUM_PDXCONV_ADNIALL.csv",  # TODO : remove next release (>0.11)
+        "DXSUM.csv",
         "CDR.csv",
         "NEUROBAT.csv",
         "GDSCALE.csv",
@@ -389,12 +524,18 @@ def create_adni_sessions_dict(
         except IOError:
             continue
         df_filtered = _filter_subj_bids(df_file, location, bids_ids).copy()
+        if location == "ADNIMERGE.csv" and "VISCODE2" in df_filtered.columns:
+            visits = df_filtered["VISCODE2"]
+            df_filtered = df_filtered.loc[
+                visits.str.fullmatch(r"bl|m\d+", na=False)
+            ].copy()
+            df_filtered["VISCODE"] = df_filtered["VISCODE2"]
         if not df_filtered.empty:
             df_filtered = _compute_session_id(df_filtered, location)
             # Filter rows with invalid session IDs.
             df_filtered.dropna(subset="session_id", inplace=True)
 
-            if location == "ADNIMERGE.csv":
+            if "ADNIMERGE" in location:
                 df_filtered["AGE"] = df_filtered.apply(lambda x: _update_age(x), axis=1)
             df_subj_session = _update_sessions_df(
                 df_subj_session, df_filtered, df_sessions, location
@@ -515,7 +656,8 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
     for tsv_path in (conversion_path / older_version).iterdir():
         modality = tsv_path.name.split("_paths")[0]
         df = pd.read_csv(conversion_path / older_version / tsv_path, sep="\t")
-        df.set_index(["Subject_ID", "VISCODE"], inplace=True, drop=True)
+        df["bids_session"] = df["VISCODE"].map(viscode_to_session)
+        df.set_index(["Subject_ID", "bids_session"], inplace=True, drop=True)
         converted_dict[modality] = df
 
     for bids_subject_path in bids_subjs_paths:
@@ -523,7 +665,7 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
         bids_id = bids_subject_path.resolve().name
         subject_id = bids_id_factory(StudyName.ADNI)(bids_id).to_original_study_id()
         for session_path in bids_subject_path.glob("ses-*"):
-            viscode = _session_label_to_viscode(session_path.name[4::])
+            session = session_path.name
             tsv_name = f"{bids_id}_{session_path.name}_scans.tsv"
             (session_path / tsv_name).unlink(missing_ok=True)
             scans_tsv = open(session_path / tsv_name, "a")
@@ -538,13 +680,18 @@ def create_adni_scans_files(conversion_path: Path, bids_subjs_paths: list[Path])
                     converted_mod = _find_conversion_mod(file.name)
                     conversion_df = converted_dict[converted_mod]
                     try:
-                        scan_id = conversion_df.loc[(subject_id, viscode), "Image_ID"]
-                        scans_df["scan_id"] = scan_id
-                        if "Field_Strength" in conversion_df.columns.values:
-                            field_strength = conversion_df.loc[
-                                (subject_id, viscode), "Field_Strength"
-                            ]
-                            scans_df["mri_field"] = field_strength
+                        matches = conversion_df.loc[[(subject_id, session)]]
+                        if len(matches) != 1:
+                            raise ValueError(
+                                f"Ambiguous scan metadata for {subject_id}, "
+                                f"{session}, {converted_mod}"
+                            )
+
+                        scan = matches.iloc[0]
+                        scans_df["scan_id"] = scan["Image_ID"]
+
+                        if "Field_Strength" in scan.index:
+                            scans_df["mri_field"] = scan["Field_Strength"]
                     except KeyError:
                         cprint(
                             msg=f"No information found for file {file.name}",
@@ -768,14 +915,15 @@ def _create_file(
         image_tracer = Tracer(image.Tracer)
         logging_header = f"[{modality.value} - {image_tracer.value}]"
     if not image.Path:
-        msg = f"{logging_header} No path specified for {subject} in session {viscode}"
-        msg = (
-            msg + f" and step {pet_preprocessing_step.value}"
-            if pet_preprocessing_step
-            else msg
+        step = (
+            f" (requested PET step: {pet_preprocessing_step.value})"
+            if pet_preprocessing_step is not None
+            else ""
         )
         cprint(
-            msg,
+            f"{logging_header} Image {image.Image_ID} for {subject}, session {viscode}"
+            f"{step} is listed in the clinical metadata, but no matching file was "
+            f"found in the downloaded dataset. Skipping conversion.",
             lvl="warning",
         )
         return None
@@ -909,24 +1057,6 @@ def _create_file(
     # Check if there is still the folder tmp_dcm_folder and remove it
     _remove_tmp_dmc_folder(bids_dir, image_id)
     return output_image
-
-
-def _session_label_to_viscode(session_name: str) -> str:
-    """Replace the session name passed as input with the session label 'bl' or 'mXXX'.
-
-    Parameters
-    ----------
-    session_name: str
-        Name of the session (MXXX).
-
-    Returns
-    -------
-    str:
-        'bl' if is the baseline session or the original session name.
-    """
-    if session_name == "M000":
-        return "bl"
-    return f"m{(int(session_name[1:])):02d}"
 
 
 def _check_two_dcm_folder(dicom_path: Path, bids_folder: Path, image_uid: str) -> Path:

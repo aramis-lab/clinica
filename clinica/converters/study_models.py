@@ -85,7 +85,7 @@ class ADNIBIDSSubjectID(BIDSSubjectID):
     to a bids id sub-ADNIXXXSXXX and reciprocally."""
 
     def validate(self, value: str) -> str:
-        if re.fullmatch(r"sub-ADNI\d{3}S\d{4}", value):
+        if re.fullmatch(r"sub-ADNI\d{3}S\d{4,5}", value):
             return value
         raise ValueError(
             f"BIDS ADNI subject ID {value} is not properly formatted. "
@@ -94,7 +94,7 @@ class ADNIBIDSSubjectID(BIDSSubjectID):
 
     @classmethod
     def from_original_study_id(cls, study_id: str) -> str:
-        if re.fullmatch(r"\d{3}_S_\d{4}", study_id):
+        if re.fullmatch(r"\d{3}_S_\d{4,5}", study_id):
             return "sub-ADNI" + study_id.replace("_", "")
         raise ValueError(
             f"Raw ADNI subject ID {study_id} is not properly formatted. "

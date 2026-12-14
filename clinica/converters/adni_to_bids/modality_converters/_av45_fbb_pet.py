@@ -90,7 +90,7 @@ def _compute_av45_fbb_pet_paths(
     csv_dir: Path,
     subjects: Iterable[str],
     conversion_dir: Path,
-    pet_processing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP4_6MM,
+    pet_preprocessing_step: ADNIPETPreprocessingStep = ADNIPETPreprocessingStep.STEP4_6MM,
 ) -> pd.DataFrame:
     """Compute the paths to the AV45 and Florbetaben PET images and store them in a TSV file.
 
@@ -109,8 +109,8 @@ def _compute_av45_fbb_pet_paths(
         The path to the TSV files including the paths to original images.
 
     pet_preprocessing_step : ADNIPETPreprocessingStep, optional
-        ADNI PET Preprocessing Step to search PET scans with for all PET modalities
-        Default : ADNIPETPreprocessingStep.STEP2
+        ADNI PET preprocessing stage to select.
+        Default: ADNIPETPreprocessingStep.STEP4_6MM.
 
     Returns
     -------
@@ -119,11 +119,11 @@ def _compute_av45_fbb_pet_paths(
     """
     from clinica.converters._utils import load_clinical_csv
 
+    from .._utils import load_all_images_metadata
     from ._image_path_utils import find_image_path
     from ._pet_utils import (
         define_pet_processing_step_with_tracer,
         get_images_pet,
-        load_all_images_metadata,
     )
 
     pet_amyloid_col = [
@@ -153,10 +153,14 @@ def _compute_av45_fbb_pet_paths(
         if subject_pet_meta.empty:
             continue
         # QC for AV45 PET images for ADNI 1, GO and 2
-        av45_qc_subj = av45qc[(av45qc.PASS == 1) & (av45qc.RID == int(subject[-4:]))]
+        av45_qc_subj = av45qc[
+            (av45qc.PASS == 1) & (av45qc.RID == int(subject.rsplit("_S_", 1)[1]))
+        ]
 
         # QC for Amyloid PET images for ADNI 3
-        amy_qc_subj = amyqc[(amyqc.SCANQLTY == 1) & (amyqc.RID == int(subject[-4:]))]
+        amy_qc_subj = amyqc[
+            (amyqc.SCANQLTY == 1) & (amyqc.RID == int(subject.rsplit("_S_", 1)[1]))
+        ]
         amy_qc_subj.insert(0, "EXAMDATE", amy_qc_subj.SCANDATE.to_list())
 
         # Concatenating visits in both QC files
@@ -165,9 +169,11 @@ def _compute_av45_fbb_pet_paths(
         )
         sequences_preprocessing_step = [
             define_pet_processing_step_with_tracer(
-                ADNITracer.AV45, pet_processing_step
+                ADNITracer.AV45, pet_preprocessing_step
             ),
-            define_pet_processing_step_with_tracer(ADNITracer.FBB, pet_processing_step),
+            define_pet_processing_step_with_tracer(
+                ADNITracer.FBB, pet_preprocessing_step
+            ),
         ]
         subj_dfs_list = get_images_pet(
             subject,
