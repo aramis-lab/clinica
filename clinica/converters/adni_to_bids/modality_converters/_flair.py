@@ -98,9 +98,8 @@ def _compute_flair_paths(
     images : pd.DataFrame
         A dataframe with all the paths to the FLAIR images that will be converted into BIDS.
     """
-    from .._utils import load_clinical_csv
+    from .._utils import load_all_images_metadata, load_clinical_csv
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
 
     flair_dfs_list = []
     # Loading needed .csv files

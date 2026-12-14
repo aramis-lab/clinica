@@ -207,7 +207,7 @@ def _get_images_pet_for_subject(
     pet_preprocessing_step: ADNIPETPreprocessingStep,
 ) -> List[pd.DataFrame]:
     """Filter the PET images' QC dataframes for the given subject."""
-    from ._mri_utils import load_all_images_metadata
+    from .._utils import load_all_images_metadata
     from ._pet_utils import (
         define_pet_processing_step_with_tracer,
         get_images_pet,

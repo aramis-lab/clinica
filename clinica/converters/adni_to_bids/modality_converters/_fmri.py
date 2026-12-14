@@ -111,9 +111,8 @@ def _compute_fmri_path(
     images : pd.DataFrame
         Pandas Dataframe containing the path for each fmri.
     """
-    from .._utils import load_clinical_csv
+    from .._utils import load_all_images_metadata, load_clinical_csv
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
 
     fmri_dfs_list = []
     fmri_df = _initialize_fmri_df()

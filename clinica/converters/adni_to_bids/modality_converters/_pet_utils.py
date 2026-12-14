@@ -7,7 +7,7 @@ from clinica.converters.adni_to_bids._modality import (
 )
 from clinica.utils.stream import cprint
 
-from ._mri_utils import load_all_images_metadata
+from .._utils import load_all_images_metadata
 
 __all__ = [
     "load_all_images_metadata",

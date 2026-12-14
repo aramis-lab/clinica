@@ -484,36 +484,6 @@ def viscode_to_session(viscode: str, baseline_identifiers: Optional[set] = None)
     )
 
 
-def load_manifest_metadata(clinical_dir: Path) -> pd.DataFrame:
-    """Load the Manifest metadata.
-
-    Parameters
-    ----------
-    clinical_dir: str
-        Directory containing the csv.
-
-    Returns
-    -------
-    pd.DataFrame:
-        Dataframe corresponding to the Manifest filename.
-    """
-    pattern = r"^(?:[^.]*_)?" + "Manifest" + r"(?:_\d{1,2}[A-Za-z]{3}\d{4})?.*\.csv$"
-
-    files_matching_pattern = [
-        f for f in clinical_dir.rglob("[!.]*.csv") if re.search(pattern, f.name)
-    ]
-
-    if not len(files_matching_pattern):
-        raise FileNotFoundError(f"No Manifest CSV files found in {clinical_dir}")
-
-    manifest = pd.concat(
-        [pd.read_csv(f) for f in sorted(files_matching_pattern)],
-        ignore_index=True,
-    )
-
-    return manifest
-
-
 def load_clinical_csv(clinical_dir: Path, filename: str) -> pd.DataFrame:
     """Load the clinical csv from ADNI. This function is able to find the csv in the
     different known format available, the old format with just the name, and the new

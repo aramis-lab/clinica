@@ -97,8 +97,8 @@ def compute_fmap_path(
 
     import pandas as pd
 
+    from .._utils import load_all_images_metadata
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
 
     fmap_col = [
         "Subject_ID",

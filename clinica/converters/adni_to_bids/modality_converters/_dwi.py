@@ -94,9 +94,10 @@ def _compute_dwi_paths(
     images : pd.DataFrame
         A pandas dataframe that contains the path to all the DWI images to convert.
     """
-    from .._utils import load_clinical_csv
+    from clinica.converters._utils import load_clinical_csv
+
+    from .._utils import load_all_images_metadata
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
 
     dwi_df = _initialize_dwi_df()
     dwi_dfs_list = []

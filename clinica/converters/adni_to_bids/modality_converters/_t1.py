@@ -103,9 +103,8 @@ def _compute_t1_paths(
     """
     from clinica.utils.stream import cprint
 
-    from .._utils import load_clinical_csv
+    from .._utils import load_all_images_metadata, load_clinical_csv
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
 
     t1_dfs_list = []
     t1_df = _initialize_t1_df()

@@ -119,8 +119,8 @@ def _compute_av45_fbb_pet_paths(
     """
     from clinica.converters._utils import load_clinical_csv
 
+    from .._utils import load_all_images_metadata
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
     from ._pet_utils import (
         define_pet_processing_step_with_tracer,
         get_images_pet,

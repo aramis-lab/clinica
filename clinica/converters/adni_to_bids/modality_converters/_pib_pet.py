@@ -124,8 +124,8 @@ def _compute_pib_pet_paths(
     from clinica.converters._utils import load_clinical_csv
     from clinica.utils.pet import Tracer
 
+    from .._utils import load_all_images_metadata
     from ._image_path_utils import find_image_path
-    from ._mri_utils import load_all_images_metadata
     from ._pet_utils import (
         ADNITracer,
         define_pet_processing_step_with_tracer,
