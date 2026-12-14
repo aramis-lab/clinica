@@ -116,7 +116,9 @@ def get_images_pet(
             original = True
         elif averaged_pet_meta.empty:
             cprint(
-                f"No requested PET stage for {subject}, visit {visit}; skipping.",
+                f"No matching PET preprocessing stage in clinical metadata for "
+                f"{subject}, visit {visit}, series {original_image['series_id']}. "
+                f"Requested: {', '.join(sequences_preprocessing_step)}. Skipping conversion.",
                 lvl="warning",
             )
             continue

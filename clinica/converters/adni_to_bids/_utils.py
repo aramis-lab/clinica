@@ -909,14 +909,15 @@ def _create_file(
         image_tracer = Tracer(image.Tracer)
         logging_header = f"[{modality.value} - {image_tracer.value}]"
     if not image.Path:
-        msg = f"{logging_header} No path specified for {subject} in session {viscode}"
-        msg = (
-            msg + f" and step {pet_preprocessing_step.value}"
-            if pet_preprocessing_step
-            else msg
+        step = (
+            f" (requested PET step: {pet_preprocessing_step.value})"
+            if pet_preprocessing_step is not None
+            else ""
         )
         cprint(
-            msg,
+            f"{logging_header} Image {image.Image_ID} for {subject}, session {viscode}"
+            f"{step} is listed in the clinical metadata, but no matching file was "
+            f"found in the downloaded dataset. Skipping conversion.",
             lvl="warning",
         )
         return None
