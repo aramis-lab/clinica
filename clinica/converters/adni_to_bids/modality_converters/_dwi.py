@@ -96,17 +96,14 @@ def _compute_dwi_paths(
     """
     from .._utils import load_clinical_csv
     from ._image_path_utils import find_image_path
+    from ._qc_utils import MRIQualityControl
     from ._visits_utils import visits_to_timepoints
 
     dwi_df = _initialize_dwi_df()
     dwi_dfs_list = []
     # Loading needed .csv files
     adni_merge = load_clinical_csv(csv_dir, "ADNIMERGE")
-    mayo_mri_qc = load_clinical_csv(
-        csv_dir, "MAYOADIRL_MRI_IMAGEQC_12_08_15"
-    )  # TODO : remove with v>0.11
-    # mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15") # PR 1627
-    mayo_mri_qc = mayo_mri_qc[mayo_mri_qc.series_type == "DTI"]
+    qc = MRIQualityControl(csv_dir)
     mri_list = load_clinical_csv(csv_dir, "MRILIST")
 
     # Selecting only DTI images that are not Multiband, processed or enhanced images
@@ -127,8 +124,6 @@ def _compute_dwi_paths(
         mri_list_subj = mri_list[mri_list.SUBJECT == subject]
         mri_list_subj = mri_list_subj.sort_values("SCANDATE")
 
-        mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subject[-4:])]
-
         # Obtain corresponding timepoints for the subject visits
         visits = visits_to_timepoints(subject, mri_list_subj, adnimerge_subj, "DWI")
 
@@ -136,9 +131,9 @@ def _compute_dwi_paths(
             timepoint = visit_info[0]
             visit_str = visits[visit_info]
             visit_mri_list = mri_list_subj[mri_list_subj.VISIT == visit_str]
-            axial = _select_dwi_image(
-                subject, timepoint, visits[visit_info], visit_mri_list, mayo_mri_qc_subj
-            )
+            phase = visit_info[1]
+            ranked_scans = qc.rank_legacy_visit(visit_mri_list, subject, phase)
+            axial = _select_dwi_image(subject, timepoint, visit_str, ranked_scans)
             if axial is not None:
                 row_to_append = pd.DataFrame(axial, index=["i"])
                 dwi_dfs_list.append(row_to_append)
@@ -267,8 +262,7 @@ def _select_dwi_image(
     subject_id: str,
     timepoint,
     visit_str: str,
-    visit_mri_list: list,
-    mri_qc_subj: pd.DataFrame,
+    visit_mri_list: pd.DataFrame,
 ) -> Optional[dict[str, Any]]:
     """Select a DWI image based on QC information.
 
@@ -286,11 +280,8 @@ def _select_dwi_image(
     visit_str : str
         The visit name.
 
-    visit_mri_list : list
-        The list of images metadata.
-
-    mri_qc_subj : pd.Dataframe
-        DataFrame containing list of QC of scans for the subject.
+    visit_mri_list : pd.DataFrame
+        Eligible images for this visit in QC order.
 
     Returns
     -------
@@ -300,15 +291,10 @@ def _select_dwi_image(
     """
     from clinica.utils.filemanip import replace_special_characters_with_symbol
 
-    from ._qc_utils import select_image_qc
-
-    selected_image_id = select_image_qc(
-        list(visit_mri_list.IMAGEUID),
-        mri_qc_subj,
-    )
-    if selected_image_id is None:
+    if visit_mri_list.empty:
         return None
-    selected_scan = visit_mri_list[visit_mri_list.IMAGEUID == selected_image_id].iloc[0]
+
+    selected_scan = visit_mri_list.iloc[0]
 
     return {
         "Subject_ID": subject_id,

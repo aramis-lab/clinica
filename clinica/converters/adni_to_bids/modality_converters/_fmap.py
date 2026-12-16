@@ -98,6 +98,7 @@ def compute_fmap_path(
     import pandas as pd
 
     from ._image_path_utils import find_image_path
+    from ._qc_utils import MRIQualityControl
     from ._visits_utils import visits_to_timepoints
 
     fmap_col = [
@@ -115,21 +116,7 @@ def compute_fmap_path(
     fmap_dfs_list = []
     adni_merge = load_clinical_csv(csv_dir, "ADNIMERGE")
 
-    mayo_mri_qc = load_clinical_csv(
-        csv_dir, "MAYOADIRL_MRI_IMAGEQC_12_08_15"
-    )  # TODO : remove with v>0.11
-    # mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15") # PR 1627
-    mayo_mri_qc = mayo_mri_qc[mayo_mri_qc.series_type == "fMRI"]
-    mayo_mri_qc.columns = [x.upper() for x in mayo_mri_qc.columns]
-
-    mayo_mri_qc3 = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_QUALITY_ADNI3")
-    mayo_mri_qc3 = mayo_mri_qc3[mayo_mri_qc3.SERIES_TYPE == "EPB"]
-
-    # Concatenating visits in both QC files
-    mayo_mri_qc = pd.concat(
-        [mayo_mri_qc, mayo_mri_qc3], axis=0, ignore_index=True, sort=False
-    )
-
+    qc = MRIQualityControl(csv_dir)
     mri_list = load_clinical_csv(csv_dir, "MRILIST")
 
     # Selecting only fMRI images that are not Multiband
@@ -145,8 +132,6 @@ def compute_fmap_path(
         mri_list_subj = mri_list[mri_list.SUBJECT == subj]
         mri_list_subj = mri_list_subj.sort_values("SCANDATE")
 
-        mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subj[-4:])]
-
         # Obtain corresponding timepoints for the subject visits
         visits = visits_to_timepoints(subj, mri_list_subj, adnimerge_subj, "FMAP")
 
@@ -155,9 +140,9 @@ def compute_fmap_path(
 
             visit_mri_list = mri_list_subj[mri_list_subj.VISIT == visit_str]
 
-            image = fmap_image(
-                subj, timepoint, visits[visit_info], visit_mri_list, mayo_mri_qc_subj
-            )
+            phase = visit_info[1]
+            ranked_scans = qc.rank_legacy_visit(visit_mri_list, subj, phase)
+            image = fmap_image(subj, timepoint, visit_str, ranked_scans)
 
             if image is not None:
                 row_to_append = pd.DataFrame(
@@ -233,8 +218,7 @@ def fmap_image(
     subject_id: str,
     timepoint: str,
     visit_str: str,
-    visit_mri_list: list[pd.DataFrame],
-    mri_qc_subj: pd.DataFrame,
+    visit_mri_list: pd.DataFrame,
 ) -> Optional[dict]:
     """
     One image among those in the input list is chosen according to QC
@@ -244,23 +228,16 @@ def fmap_image(
         subject_id: Subject identifier
         timepoint: Visit code
         visit_str: Visit name
-        visit_mri_list: List of images metadata
-        mri_qc_subj: Dataframe containing list of QC of scans for the subject
+        visit_mri_list: Eligible images for this visit in QC order.
 
     Returns: dictionary - contains image metadata
              None - no image was able to be selected from the MRI list based on IDs provided
     """
     from clinica.utils.filemanip import replace_special_characters_with_symbol
 
-    from ._qc_utils import select_image_qc
-
-    mri_qc_subj.columns = [x.lower() for x in mri_qc_subj.columns]
-    sel_image = select_image_qc(list(visit_mri_list.IMAGEUID), mri_qc_subj)
-
-    if not sel_image:
+    if visit_mri_list.empty:
         return None
-
-    sel_scan = visit_mri_list[visit_mri_list.IMAGEUID == sel_image].iloc[0]
+    sel_scan = visit_mri_list.iloc[0]
 
     image_dict = {
         "Subject_ID": subject_id,
