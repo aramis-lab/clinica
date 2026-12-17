@@ -139,7 +139,10 @@ def _compute_t1_paths(
 
             candidates = mprage_meta_subj[mprage_meta_subj.Visit == visit_str]
 
-            ranked_scans = qc.rank_legacy_visit(candidates, subject, cohort)
+            if cohort == "ADNI1":
+                ranked_scans = qc.rank_adni1_t1(candidates, subject)
+            else:
+                ranked_scans = qc.rank_legacy_visit(candidates, subject, cohort)
 
             if ranked_scans.empty:
                 continue
@@ -446,9 +449,7 @@ def _select_best_original_image(
     if filtered_scan.empty:
         cprint(f"NO MPRAGE Meta: {subject_id} for visit {timepoint} - {visit_str}")
         return None
-    scan = _select_scan_from_qc(
-        filtered_scan, mayo_mri_qc_subj, preferred_field_strength
-    )
+    scan = filtered_scan.iloc[0]
     sequence = replace_special_characters_with_symbol(scan.Sequence, symbol="_")
 
     return {

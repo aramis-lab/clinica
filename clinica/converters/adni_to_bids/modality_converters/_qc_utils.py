@@ -97,21 +97,15 @@ def rank_mayo_scans(scans, grades):
     )
 
 
-def rank_adni1_scans(scans, decisions):
-    """Keep the original field preference, then use rank and acquisition time."""
+def _rejected_adni1_series(table, failed) -> dict[int, set[int]]:
+    """Store each rejected series once per participant."""
+    mask = table["Phase"].eq("ADNI1") & failed
+    rejected = table.loc[mask, ["RID", "LONIUID"]].dropna()
 
-    keys = SERIES_KEY + ["MagneticFieldStrength"]
-    scored = scans.join(decisions, on=keys, validate="m:1")
-    eligible = scored[~scored["PASS_balanced"].isin([0])].copy()
-    eligible["unknown"] = eligible["PASS_balanced"].isna()
-
-    # ADNI1 prefers 1.5 T. Ignore a missing or non-positive rank when sorting.
-    eligible["other_field"] = eligible["MagneticFieldStrength"].ne(1.5)
-    rank = eligible["rank"]
-    eligible["positive_rank"] = rank.where(rank > 0)
-    return eligible.sort_values(
-        ["unknown", "other_field", "positive_rank", "seconds", "series_id", "image_id"]
-    )
+    # LONIUID is S123 in the QC tables and SeriesID is 123 in MPRAGEMETA.
+    series = rejected["LONIUID"].astype(str).str.removeprefix("S")
+    rejected["series_id"] = series.astype(int)
+    return rejected.groupby("RID")["series_id"].agg(set).to_dict()
 
 
 class MRIQualityControl:
@@ -121,10 +115,29 @@ class MRIQualityControl:
         self.csv_dir = csv_dir
 
     @cached_property
-    def adni1(self):
-        from ._adni1_qc import load_adni1_qc
+    def adni1_t1_failures(self):
+        """Read MPRAGE ranks only when an ADNI1 T1 visit needs them."""
 
-        return load_adni1_qc(self.csv_dir)
+        table = load_clinical_csv(self.csv_dir, "MRIMPRANK")
+        rank = pd.to_numeric(table["RANK"], errors="coerce")
+        return _rejected_adni1_series(table, rank.isin([4, 5]))
+
+    def rank_adni1_t1(self, scans: pd.DataFrame, subject: str) -> pd.DataFrame:
+        """Keep unranked scans and preserve Clinica's T1 preferences."""
+
+        rid = int(subject.rsplit("_", 1)[-1])
+        rejected = self.adni1_t1_failures.get(rid, set())
+        eligible = scans.loc[~scans["SeriesID"].isin(rejected)].copy()
+
+        # The T1 selector handles Scaled, N3m and Original in that order.
+        original = eligible["Orig/Proc"].eq("Original")
+        eligible["other_field"] = eligible["MagStrength"].ne(1.5)
+        eligible["processed_series"] = eligible["SeriesID"].where(~original)
+        eligible["repeat"] = original & eligible["Sequence"].str.contains(
+            "repeat", case=False, na=False
+        )
+        order = ["other_field", "processed_series", "repeat"]
+        return eligible.sort_values(order)[scans.columns]
 
     @cached_property
     def mayo_files(self):
@@ -156,7 +169,8 @@ class MRIQualityControl:
         candidates = scans.assign(rid=rid)
 
         if phase == "ADNI1":
-            ranked = rank_adni1_scans(candidates, self.adni1)
+            # T1 uses rank_adni1_t1(). Other scans keep the highest image ID first.
+            return scans.sort_values("image_id", ascending=False)
 
         elif phase in {"ADNIGO", "ADNI2", "ADNIGO/ADNI2", "ADNI3"}:
             grades = self.grades_for_subject(rid, phase)
