@@ -113,25 +113,14 @@ def _compute_fmri_path(
     """
     from .._utils import load_clinical_csv
     from ._image_path_utils import find_image_path
+    from ._qc_utils import MRIQualityControl
     from ._visits_utils import visits_to_timepoints
 
     fmri_dfs_list = []
     fmri_df = _initialize_fmri_df()
     adni_merge = load_clinical_csv(csv_dir, "ADNIMERGE")
-    mayo_mri_qc = load_clinical_csv(
-        csv_dir, "MAYOADIRL_MRI_IMAGEQC_12_08_15"
-    )  # TODO : remove with v>0.11
-    # mayo_mri_qc = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_IMAGEQC_05_07_15") # PR 1627
-    mayo_mri_qc = mayo_mri_qc[mayo_mri_qc.series_type == "fMRI"]
-    mayo_mri_qc.columns = [x.upper() for x in mayo_mri_qc.columns]
-    mayo_mri_qc3 = load_clinical_csv(csv_dir, "MAYOADIRL_MRI_QUALITY_ADNI3")
-    mayo_mri_qc3 = mayo_mri_qc3[mayo_mri_qc3.SERIES_TYPE == "EPB"]
 
-    # Concatenating visits in both QC files
-    mayo_mri_qc = pd.concat(
-        [mayo_mri_qc, mayo_mri_qc3], axis=0, ignore_index=True, sort=False
-    )
-
+    qc = MRIQualityControl(csv_dir)
     mri_list = load_clinical_csv(csv_dir, "MRILIST")
 
     # Selecting fMRI images
@@ -149,7 +138,6 @@ def _compute_fmri_path(
         adnimerge_subj = adnimerge_subj.sort_values("EXAMDATE")
         mri_list_subj = mri_list[mri_list.SUBJECT == subject]
         mri_list_subj = mri_list_subj.sort_values("SCANDATE")
-        mayo_mri_qc_subj = mayo_mri_qc[mayo_mri_qc.RID == int(subject[-4:])]
 
         # Obtain corresponding timepoints for the subject visits
         visits = visits_to_timepoints(
@@ -160,8 +148,10 @@ def _compute_fmri_path(
             timepoint = visit_info[0]
             visit_str = visits[visit_info]
             visit_mri_list = mri_list_subj[mri_list_subj.VISIT == visit_str]
+            cohort = visit_info[1]
+            mayo_mri_qc_subj = qc.get_mayo_mri_qc_subj(subject, cohort, visit_mri_list)
             selected_image = _select_fmri_image(
-                subject, timepoint, visits[visit_info], visit_mri_list, mayo_mri_qc_subj
+                subject, timepoint, visit_str, visit_mri_list, mayo_mri_qc_subj
             )
             if selected_image is not None:
                 fmri_dfs_list.append(pd.DataFrame(selected_image, index=["i"]))
@@ -222,7 +212,7 @@ def _select_fmri_image(
     timepoint: str,
     visit_str: str,
     visit_mri_list: pd.DataFrame,
-    mri_qc_subj: pd.DataFrame,
+    mri_qc_subj: Optional[pd.DataFrame],
 ) -> Optional[dict[str, Any]]:
     """Select the fMRI image for the given subject and visit based on QC.
 
@@ -241,10 +231,10 @@ def _select_fmri_image(
         The visit name.
 
     visit_mri_list : pd.DataFrame
-        List of images metadata.
+        Candidate images for this visit.
 
-    mri_qc_subj : pd.DataFrame
-        A Dataframe containing list of QC of scans for the subject.
+    mri_qc_subj : pd.DataFrame or None
+        Matched QC rows, or None for preselected ADNI4 images.
 
     Returns
     -------
@@ -256,9 +246,11 @@ def _select_fmri_image(
 
     from ._qc_utils import select_image_qc
 
-    mri_qc_subj.columns = [x.lower() for x in mri_qc_subj.columns]
+    if visit_mri_list.empty:
+        return None
+
     selected_image = select_image_qc(list(visit_mri_list.IMAGEUID), mri_qc_subj)
-    if not selected_image:
+    if selected_image is None:
         return None
     selected_scan = visit_mri_list[visit_mri_list.IMAGEUID == selected_image].iloc[0]
 
