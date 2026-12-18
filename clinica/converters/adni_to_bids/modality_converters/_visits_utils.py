@@ -41,6 +41,10 @@ def visits_to_timepoints(
     # We try to obtain the corresponding image Visit for a given VISCODE
     for adni_row in adnimerge_subj.iterrows():
         visit = adni_row[1]
+        if visit.ORIGPROT == "ADNI4":
+            # Use the existing date fallback for unrecognised ADNI4 labels.
+            pending_timepoints.append(visit)
+            continue
         study = ADNIStudy(visit.ORIGPROT)
         preferred_visit_name = _get_preferred_visit_name(study, visit.VISCODE)
 

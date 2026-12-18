@@ -129,9 +129,11 @@ def _compute_flair_paths(
             timepoint = visit_info[0]
             visit_str = visits[visit_info]
             visit_mri_list = mri_list_subj[mri_list_subj.VISIT == visit_str]
-            phase = visit_info[1]
-            ranked_scans = qc.rank_legacy_visit(visit_mri_list, subject, phase)
-            flair = _select_flair_image(subject, timepoint, visit_str, ranked_scans)
+            cohort = visit_info[1]
+            mayo_mri_qc_subj = qc.get_mayo_mri_qc_subj(subject, cohort, visit_mri_list)
+            flair = _select_flair_image(
+                subject, timepoint, visit_str, visit_mri_list, mayo_mri_qc_subj
+            )
             if flair is not None:
                 row_to_append = pd.DataFrame(flair, index=["i"])
                 flair_dfs_list.append(row_to_append)
@@ -190,6 +192,7 @@ def _select_flair_image(
     timepoint,
     visit_str: str,
     visit_mri_list: pd.DataFrame,
+    mri_qc_subj: Optional[pd.DataFrame],
 ) -> Optional[dict[str, Any]]:
     """Select a FLAIR image based on QC information.
 
@@ -208,7 +211,10 @@ def _select_flair_image(
         The visit name.
 
     visit_mri_list : pd.DataFrame
-        Eligible images for this visit in QC order.
+        Candidate images for this visit.
+
+    mri_qc_subj : pd.DataFrame or None
+        Matched QC rows, or None for preselected ADNI4 images.
 
     Returns
     -------
@@ -217,9 +223,16 @@ def _select_flair_image(
     """
     from clinica.utils.filemanip import replace_special_characters_with_symbol
 
+    from ._qc_utils import select_image_qc
+
     if visit_mri_list.empty:
         return None
-    selected_scan = visit_mri_list.iloc[0]
+
+    selected_image_id = select_image_qc(list(visit_mri_list.IMAGEUID), mri_qc_subj)
+    if selected_image_id is None:
+        return None
+
+    selected_scan = visit_mri_list[visit_mri_list.IMAGEUID == selected_image_id].iloc[0]
 
     return {
         "Subject_ID": subject_id,

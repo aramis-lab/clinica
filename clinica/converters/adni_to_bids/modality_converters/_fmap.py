@@ -140,9 +140,11 @@ def compute_fmap_path(
 
             visit_mri_list = mri_list_subj[mri_list_subj.VISIT == visit_str]
 
-            phase = visit_info[1]
-            ranked_scans = qc.rank_legacy_visit(visit_mri_list, subj, phase)
-            image = fmap_image(subj, timepoint, visit_str, ranked_scans)
+            cohort = visit_info[1]
+            mayo_mri_qc_subj = qc.get_mayo_mri_qc_subj(subj, cohort, visit_mri_list)
+            image = fmap_image(
+                subj, timepoint, visit_str, visit_mri_list, mayo_mri_qc_subj
+            )
 
             if image is not None:
                 row_to_append = pd.DataFrame(
@@ -153,8 +155,8 @@ def compute_fmap_path(
                 )
                 fmap_dfs_list.append(row_to_append)
 
-        if fmap_dfs_list:
-            fmap_df = pd.concat(fmap_dfs_list, ignore_index=True)
+    if fmap_dfs_list:
+        fmap_df = pd.concat(fmap_dfs_list, ignore_index=True)
 
     # Exceptions
     # ==========
@@ -219,6 +221,7 @@ def fmap_image(
     timepoint: str,
     visit_str: str,
     visit_mri_list: pd.DataFrame,
+    mri_qc_subj: Optional[pd.DataFrame],
 ) -> Optional[dict]:
     """
     One image among those in the input list is chosen according to QC
@@ -228,16 +231,23 @@ def fmap_image(
         subject_id: Subject identifier
         timepoint: Visit code
         visit_str: Visit name
-        visit_mri_list: Eligible images for this visit in QC order.
+        visit_mri_list: Candidate images for this visit.
+        mri_qc_subj: Matched QC rows, or None for preselected ADNI4 images.
 
     Returns: dictionary - contains image metadata
              None - no image was able to be selected from the MRI list based on IDs provided
     """
     from clinica.utils.filemanip import replace_special_characters_with_symbol
 
+    from ._qc_utils import select_image_qc
+
     if visit_mri_list.empty:
         return None
-    sel_scan = visit_mri_list.iloc[0]
+
+    sel_image = select_image_qc(list(visit_mri_list.IMAGEUID), mri_qc_subj)
+    if sel_image is None:
+        return None
+    sel_scan = visit_mri_list[visit_mri_list.IMAGEUID == sel_image].iloc[0]
 
     image_dict = {
         "Subject_ID": subject_id,

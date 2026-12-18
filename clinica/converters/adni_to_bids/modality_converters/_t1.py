@@ -137,28 +137,42 @@ def _compute_t1_paths(
             timepoint = visit_info[0]
             visit_str = visits[visit_info]
 
-            candidates = mprage_meta_subj[mprage_meta_subj.Visit == visit_str]
-
-            if cohort == "ADNI1":
-                ranked_scans = qc.rank_adni1_t1(candidates, subject)
-            else:
-                ranked_scans = qc.rank_legacy_visit(candidates, subject, cohort)
-
-            if ranked_scans.empty:
+            mprage_meta_visit = mprage_meta_subj[mprage_meta_subj.Visit == visit_str]
+            if mprage_meta_visit.empty:
                 continue
 
-            if cohort in ("ADNI1", "ADNIGO", "ADNI2", "ADNIGO/ADNI2"):
-                selected_scan = _select_preferred_scan_for_subject_in_adni1go2(
-                    subject, timepoint, visit_str, ranked_scans
+            mayo_mri_qc_subj = qc.get_mayo_mri_qc_subj(
+                subject, cohort, mprage_meta_visit
+            )
+
+            # The input already contains the MRI Core selection.
+            if cohort == "ADNI4":
+                selected_scan = _get_t1_scan_metadata(
+                    mprage_meta_visit.iloc[0], subject, timepoint, visit_str
                 )
 
             elif cohort == "ADNI3":
                 selected_scan = _select_preferred_scan_for_subject_in_adni3(
-                    subject, timepoint, visit_str, ranked_scans
+                    subject, timepoint, visit_str, mprage_meta_visit, mayo_mri_qc_subj
                 )
 
             else:
-                continue
+                mri_quality_subj = None
+
+                if cohort == "ADNI1":
+                    mri_quality = qc.mri_quality
+                    rid = int(subject.rsplit("_", 1)[-1])
+                    mri_quality_subj = mri_quality[mri_quality.RID == rid]
+
+                selected_scan = _select_preferred_scan_for_subject_in_adni1go2(
+                    subject_id=subject,
+                    timepoint=timepoint,
+                    visit_str=visit_str,
+                    mprage_meta_subj=mprage_meta_visit,
+                    mri_quality_subj=mri_quality_subj,
+                    mayo_mri_qc_subj=mayo_mri_qc_subj,
+                    preferred_field_strength=1.5 if cohort == "ADNI1" else 3.0,
+                )
 
             if selected_scan is not None:
                 t1_dfs_list.append(pd.DataFrame(selected_scan, index=["i"]))
@@ -242,8 +256,11 @@ def _select_preferred_scan_for_subject_in_adni1go2(
     timepoint: str,
     visit_str: str,
     mprage_meta_subj: pd.DataFrame,
+    mri_quality_subj: Optional[pd.DataFrame],
+    mayo_mri_qc_subj: pd.DataFrame,
+    preferred_field_strength: float = 3.0,
 ) -> Optional[dict[str, Any]]:
-    """Select the preferred scan for a subject in a visit, given the subject belongs to ADNI 1, Go or 2 cohorts.
+    """Exclude failures before trying Scaled, N3m and original scans.
 
     Parameters
     ----------
@@ -265,34 +282,124 @@ def _select_preferred_scan_for_subject_in_adni1go2(
         Dictionary containing selected scan information.
         Returns None if no scan found.
     """
-    from clinica.utils.filemanip import replace_special_characters_with_symbol
+    if mri_quality_subj is not None:
+        keep = mprage_meta_subj.apply(
+            lambda scan: _check_qc(scan, subject_id, visit_str, mri_quality_subj),
+            axis=1,
+        )
+        mprage_meta_subj = mprage_meta_subj[keep]
+    else:
+        failed = mayo_mri_qc_subj[mayo_mri_qc_subj.series_quality == 4]
+        mprage_meta_subj = mprage_meta_subj[
+            ~mprage_meta_subj.ImageUID.isin(failed.loni_image)
+        ]
 
-    # Filter by processing stage without changing the order set by QC.
     filtered_mprage = _get_last_processed_scan_for_visit(mprage_meta_subj, visit_str)
-
     if filtered_mprage.empty:
         return _select_best_original_image(
-            subject_id, timepoint, visit_str, mprage_meta_subj
+            subject_id,
+            timepoint,
+            visit_str,
+            mprage_meta_subj,
+            mayo_mri_qc_subj,
+            preferred_field_strength,
         )
 
-    scan = filtered_mprage.iloc[0]
+    scan = _select_scan_from_qc(
+        filtered_mprage, mayo_mri_qc_subj, preferred_field_strength
+    )
 
-    n3 = scan.Sequence.find("N3")
-    # Sequence ends in 'N3' or in 'N3m'
-    sequence = scan.Sequence[: n3 + 2 + int(scan.Sequence[n3 + 2] == "m")]
-    sequence = replace_special_characters_with_symbol(sequence, symbol="_")
+    return _get_t1_scan_metadata(scan, subject_id, timepoint, visit_str)
+
+
+def _select_scan_from_qc(
+    scans_meta: pd.DataFrame,
+    mayo_mri_qc_subj: pd.DataFrame,
+    preferred_field_strength: float,
+) -> Optional[pd.Series]:
+    """Apply Mayo decisions or use the ADNI1 preferences after rank filtering."""
+    from ._qc_utils import select_image_qc
+
+    if scans_meta.empty:
+        return None
+
+    if not mayo_mri_qc_subj.empty:
+        id_list = list(scans_meta.ImageUID)
+        selected_image = select_image_qc(id_list, mayo_mri_qc_subj)
+
+        if selected_image is None:
+            return None
+
+        return scans_meta[scans_meta.ImageUID == selected_image].iloc[0]
+
+    preferred = scans_meta[scans_meta.MagStrength == preferred_field_strength]
+    if not preferred.empty:
+        scans_meta = preferred
+
+    if scans_meta.iloc[0]["Orig/Proc"] == "Processed":
+        return scans_meta.sort_values("SeriesID", kind="stable").iloc[0]
+
+    return _select_scan_no_qc(scans_meta)
+
+
+def _select_scan_no_qc(scans_meta: pd.DataFrame) -> pd.Series:
+    """Prefer a non-repeat ADNI1 original within the preferred field strength."""
+    selected_scan = scans_meta[
+        ~scans_meta.Sequence.str.contains("repeat", case=False, na=False)
+    ]
+    if selected_scan.empty:
+        selected_scan = scans_meta
+
+    scan = selected_scan.iloc[0]
+    return scan
+
+
+def _check_qc(
+    scan: pd.Series, subject_id: str, visit_str: str, mri_quality_subj: pd.DataFrame
+) -> bool:
+    """Reject an ADNI1 T1 series only for an explicit rank of 4 or 5."""
+    from clinica.utils.stream import cprint
+
+    if pd.isna(scan.SeriesID):
+        return True
+
+    qc = mri_quality_subj[mri_quality_subj.LONIUID == f"S{int(scan.SeriesID)}"]
+    if qc.RANK.isin([4, 5]).any():
+        cprint(
+            f"Rejected series {scan.SeriesID} for {subject_id} at {visit_str}",
+            lvl="info",
+        )
+        return False
+
+    return True
+
+
+def _get_t1_scan_metadata(scan, subject_id, timepoint, visit_str):
+    """Build the same metadata for each T1 selector."""
+    from clinica.utils.filemanip import replace_special_characters_with_symbol
+
+    if scan is None:
+        return None
+
+    original = scan["Orig/Proc"] == "Original"
+    sequence = scan.Sequence
+    n3 = sequence.find("N3")
+
+    if not original and n3 != -1:
+        end = n3 + 3 if sequence.startswith("N3m", n3) else n3 + 2
+        sequence = sequence[:end]
 
     return {
         "Subject_ID": subject_id,
         "VISCODE": timepoint,
         "Visit": visit_str,
-        "Sequence": sequence,
+        "Sequence": replace_special_characters_with_symbol(sequence, symbol="_"),
         "Scan_Date": scan.ScanDate,
         "Study_ID": str(scan.StudyID),
         "Series_ID": str(scan.SeriesID),
         "Image_ID": str(scan.ImageUID),
         "Field_Strength": scan.MagStrength,
-        "Original": False,
+        "Original": original,
     }
 
 
@@ -344,8 +451,9 @@ def _select_preferred_scan_for_subject_in_adni3(
     timepoint: str,
     visit_str: str,
     mprage_meta_subj: pd.DataFrame,
+    mayo_mri_qc_subj: pd.DataFrame,
 ) -> Optional[dict[str, Any]]:
-    """Select the preferred scan for a subject in a visit, given the subject belongs to ADNI 3 cohort.
+    """Choose an accelerated original ADNI3 scan, excluding _nd sequences.
 
     Parameters
     ----------
@@ -367,7 +475,6 @@ def _select_preferred_scan_for_subject_in_adni3(
         Dictionary containing selected scan information.
         Returns None if no scan found.
     """
-    from clinica.utils.filemanip import replace_special_characters_with_symbol
     from clinica.utils.stream import cprint
 
     filtered_scan = mprage_meta_subj[
@@ -381,21 +488,10 @@ def _select_preferred_scan_for_subject_in_adni3(
             f"NO MPRAGE Meta for ADNI3: {subject_id} for visit {timepoint} - {visit_str}"
         )
         return None
-    scan = filtered_scan.iloc[0]
-    sequence = replace_special_characters_with_symbol(scan.Sequence, symbol="_")
-
-    return {
-        "Subject_ID": subject_id,
-        "VISCODE": timepoint,
-        "Visit": visit_str,
-        "Sequence": sequence,
-        "Scan_Date": scan.ScanDate,
-        "Study_ID": str(scan.StudyID),
-        "Series_ID": str(scan.SeriesID),
-        "Image_ID": str(scan.ImageUID),
-        "Field_Strength": scan.MagStrength,
-        "Original": True,
-    }
+    scan = _select_scan_from_qc(
+        filtered_scan, mayo_mri_qc_subj, preferred_field_strength=3.0
+    )
+    return _get_t1_scan_metadata(scan, subject_id, timepoint, visit_str)
 
 
 def _select_best_original_image(
@@ -403,8 +499,10 @@ def _select_best_original_image(
     timepoint: str,
     visit_str: str,
     mprage_meta_subj: pd.DataFrame,
+    mayo_mri_qc_subj: pd.DataFrame,
+    preferred_field_strength: float = 3.0,
 ) -> Optional[dict[str, Any]]:
-    """Select the preferred scan for a subject in a visit, given the scan is not preprocessed.
+    """Choose an original MPRAGE or SPGR when no processed scan is eligible.
 
     Parameters
     ----------
@@ -426,7 +524,6 @@ def _select_best_original_image(
         Dictionary containing selected scan information.
         Returns None if no scan found.
     """
-    from clinica.utils.filemanip import replace_special_characters_with_symbol
     from clinica.utils.stream import cprint
 
     mprage_meta_subj_orig = mprage_meta_subj[
@@ -449,18 +546,7 @@ def _select_best_original_image(
     if filtered_scan.empty:
         cprint(f"NO MPRAGE Meta: {subject_id} for visit {timepoint} - {visit_str}")
         return None
-    scan = filtered_scan.iloc[0]
-    sequence = replace_special_characters_with_symbol(scan.Sequence, symbol="_")
-
-    return {
-        "Subject_ID": subject_id,
-        "VISCODE": timepoint,
-        "Visit": visit_str,
-        "Sequence": sequence,
-        "Scan_Date": scan.ScanDate,
-        "Study_ID": str(scan.StudyID),
-        "Series_ID": str(scan.SeriesID),
-        "Image_ID": str(scan.ImageUID),
-        "Field_Strength": scan.MagStrength,
-        "Original": True,
-    }
+    scan = _select_scan_from_qc(
+        filtered_scan, mayo_mri_qc_subj, preferred_field_strength
+    )
+    return _get_t1_scan_metadata(scan, subject_id, timepoint, visit_str)
