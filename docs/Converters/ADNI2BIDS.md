@@ -26,7 +26,7 @@
     Clinica is currently able to convert ADNI 1, GO, 2 and 3. It is not ready for ADNI 4.
 
 !!! tip "QuickStart"
-    See [Using the converter](#using-the-converter) for the command, input folders, and an example of the converted output. Start with `-m T1` to convert only T1-weighted MRI.
+    Go to [Using the converter](#using-the-converter) for the command, input folders, and an example of the converted output. Start with option `-m T1` to convert only T1-weighted MRI.
 
 ## Dependencies
 
@@ -132,14 +132,30 @@ clinica convert adni-to-bids [OPTIONS] DATASET_DIRECTORY CLINICAL_DATA_DIRECTORY
 
 The command takes three directories:
 
-- `DATASET_DIRECTORY` contains the extracted images in participant folders, for example `adni-images/041_S_1002/`.
-- `CLINICAL_DATA_DIRECTORY` contains the extracted clinical CSV files, such as `adni-clinical/VISITS.csv`. Use a compatible export as described above.
-- `BIDS_DIRECTORY` is where Clinica writes the converted dataset, for example `adni-bids/`.
+- `DATASET_DIRECTORY` contains the downloaded DICOM images organized by participant.
+
+    ```text
+    DATASET_DIRECTORY
+    ├── 027_S_0074
+    │   ├── 3-plane_localizer
+    │   │   ├── ...
+    │   │   └── 2015-02-13_09_52_18.0
+    │   │       └── S249015
+    │   ├── ADNI_Brain_PET__Raw
+    │   │   └── 2019-01-23_15_54_06.0
+    │   │       └── I1119527
+    │   ├── ...
+    ├── 041_S_1260
+    │   ├── ...
+    ```
+
+- `CLINICAL_DATA_DIRECTORY` contains the downloaded clinical CSV files, such as `CLINICAL_DATA_DIRECTORY/VISITS.csv`. Follow the instructions above to get all the relevant files.
+- `BIDS_DIRECTORY` is the path to the BIDS output directory where Clinica writes the converted dataset.
 
 For a T1-only conversion, the output looks like this (participant and session names vary):
 
 ```text
-adni-bids/
+BIDS_DIRECTORY/
 ├── participants.tsv
 └── sub-ADNI041S1002/
     ├── sub-ADNI041S1002_sessions.tsv
@@ -161,7 +177,7 @@ Due to the high computational time required for converting all the modalities of
 - `PET_TAU` for Flortaucipir (AV1451) PET
 - `FMAP` for Field Mapping
 ___
-Use `-c` to convert only clinical data after the images are in BIDS format.
+Use `-c` to convert only clinical data to enrich a dataset where the images are already in BIDS format.
 ___
 `--pet-preprocessing-step` / `-pps` : this option allows to select the desired adni pet preprocessing step. Options are :
 
