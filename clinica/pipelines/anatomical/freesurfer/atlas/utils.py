@@ -59,7 +59,7 @@ def compute_atlas(
             )
             freesurfer_cross = subject_dir / subject_id
             try:
-                (substitute_dir / subjid).symlink_to(freesurfer_cross)
+                (substitute_dir / subject_id).symlink_to(freesurfer_cross)
             except FileExistsError as e:
                 if e.errno != errno.EEXIST:  # EEXIST: folder already exists
                     raise e
@@ -79,17 +79,29 @@ def compute_atlas(
                 lvl="warning",
             )
         mris_ca_label_command = [
-            "mris_ca_label", "-sdir", str(substitute_dir), subject_id, hemisphere,
-            f"{freesurfer_cross}/surf/{hemisphere}.sphere.reg", str(path),
+            "mris_ca_label",
+            "-sdir",
+            str(substitute_dir),
+            subject_id,
+            hemisphere,
+            f"{freesurfer_cross}/surf/{hemisphere}.sphere.reg",
+            str(path),
             str(output_path_annot),
         ]
         subprocess.run(mris_ca_label_command, capture_output=True)
         mris_anatomical_stats_command = [
-            "mris_anatomical_stats", "-a", str(output_path_annot),
-            "-f", str(output_path_stats), "-b", subject_id, hemisphere,
+            "mris_anatomical_stats",
+            "-a",
+            str(output_path_annot),
+            "-f",
+            str(output_path_stats),
+            "-b",
+            subject_id,
+            hemisphere,
         ]
         subprocess.run(
-            mris_anatomical_stats_command, capture_output=True,
+            mris_anatomical_stats_command,
+            capture_output=True,
             env={**os.environ, "SUBJECTS_DIR": str(substitute_dir)},
         )
         image_id, atlas = (
@@ -118,7 +130,7 @@ def write_tsv_files(subject_dir: Path, image_id: str, atlas: str) -> str:
     else:
         folder = image_id
     if (subject_dir / folder / "mri" / "aparc+aseg.mgz").is_file():
-        generate_regional_measures(subject_dir, folder, [atlas])
+        generate_regional_measures(str(subject_dir), folder, [atlas])
     else:
         cprint(
             msg=(
