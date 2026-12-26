@@ -592,7 +592,7 @@ def _add_metadata_to_scans(df_meta: pd.DataFrame, bids_subjects_paths: Iterable[
                             scan_row.to_json(),
                         )
                     df_merged[columns_to_keep].to_csv(
-                        scans_tsv_path, sep="\t", index=False
+                        scans_tsv_path, sep="\t", index=False, na_rep="n/a"
                     )
 
 

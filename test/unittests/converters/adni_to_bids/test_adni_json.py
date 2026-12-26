@@ -442,3 +442,33 @@ def test_add_json_scan_metadata(tmp_path, keep_none):
         else:
             assert new_metadata[k] == v
     os.remove(json_path)
+
+
+def test_add_metadata_to_scans_missing_values_are_written_as_na(tmp_path):
+    """Missing values in the scans.tsv files should be written 'n/a' (see #1503)."""
+    import json
+
+    from clinica.converters.adni_to_bids._json import _add_metadata_to_scans
+
+    bids_path = tmp_path / "bids"
+    subject_path = bids_path / "sub-ADNI001S0001"
+    session_path = subject_path / "ses-M000"
+    session_path.mkdir(parents=True)
+    with open(bids_path / "dataset_description.json", "w") as fp:
+        json.dump({"Name": "ADNI", "BIDSVersion": "1.7.0", "DatasetType": "raw"}, fp)
+    scans_tsv_path = session_path / "sub-ADNI001S0001_ses-M000_scans.tsv"
+    # The PET scan has no field strength, and no metadata in the XML files.
+    scans_tsv_path.write_text(
+        "filename\tscan_id\tmri_field\n"
+        "anat/sub-ADNI001S0001_ses-M000_T1w.nii.gz\t100\t3.0\n"
+        "pet/sub-ADNI001S0001_ses-M000_trc-18FFDG_pet.nii.gz\t200\tn/a\n"
+    )
+    df_meta = pd.DataFrame({"T1w_scan_id": [100], "acq_time": ["2010-01-01T00:00:00"]})
+
+    _add_metadata_to_scans(df_meta, [subject_path])
+
+    assert scans_tsv_path.read_text() == (
+        "filename\tscan_id\tmri_field\tacq_time\n"
+        "anat/sub-ADNI001S0001_ses-M000_T1w.nii.gz\t100\t3.0\t2010-01-01T00:00:00\n"
+        "pet/sub-ADNI001S0001_ses-M000_trc-18FFDG_pet.nii.gz\t200\tn/a\tn/a\n"
+    )
