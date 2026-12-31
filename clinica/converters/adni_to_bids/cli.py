@@ -4,6 +4,7 @@ import click
 
 from clinica import option
 from clinica.converters import cli_param
+from clinica.utils.click import EnumChoice
 
 from ._modality import ADNIModality
 
@@ -29,7 +30,7 @@ from ._modality import ADNIModality
     "-m",
     "--modalities",
     multiple=True,
-    type=click.Choice(ADNIModality),
+    type=EnumChoice(ADNIModality),
     default=list(ADNIModality),
     help="Convert only the selected modality. By default, all available modalities are converted.",
 )

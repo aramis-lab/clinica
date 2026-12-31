@@ -2,6 +2,7 @@
 
 import click
 
+from clinica.utils.click import EnumChoice
 from clinica.utils.pet import ReconstructionMethod, SUVRReferenceRegion, Tracer
 
 from .option_group import option
@@ -9,7 +10,7 @@ from .option_group import option
 acq_label = option(
     "-acq",
     "--acq_label",
-    type=click.Choice(Tracer),
+    type=EnumChoice(Tracer),
     help=(
         "Name of the label given to the PET acquisition, "
         "specifying the tracer used (acq-<acq_label>)."
@@ -96,7 +97,7 @@ random_seed = option(
 reconstruction_method = option(
     "-rec",
     "--reconstruction_method",
-    type=click.Choice(ReconstructionMethod),
+    type=EnumChoice(ReconstructionMethod),
     help=(
         "Select the PET scans based on the reconstruction method. "
         "If unset, PET scans will be selected independently of the "
@@ -130,7 +131,7 @@ subjects_sessions_tsv = option(
 suvr_reference_region = option(
     "-suvr",
     "--suvr_reference_region",
-    type=click.Choice(SUVRReferenceRegion),
+    type=EnumChoice(SUVRReferenceRegion),
     help=(
         "Intensity normalization using the average PET uptake in reference regions "
         "resulting in a standardized uptake value ratio (SUVR) map. It can be "
