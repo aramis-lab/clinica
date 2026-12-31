@@ -1,11 +1,12 @@
 """Common CLI arguments used by Clinica pipelines."""
 import click
 
+from clinica.utils.click import EnumChoice
 from clinica.utils.pet import SUVRReferenceRegion, Tracer
 
 acq_label = click.argument(
     "acq_label",
-    type=click.Choice(Tracer),
+    type=EnumChoice(Tracer),
 )
 
 bids_directory = click.argument(
@@ -49,5 +50,5 @@ subject_visits_with_covariates_tsv = click.argument(
 
 suvr_reference_region = click.argument(
     "suvr_reference_region",
-    type=click.Choice(SUVRReferenceRegion),
+    type=EnumChoice(SUVRReferenceRegion),
 )
